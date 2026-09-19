@@ -8,34 +8,40 @@ import '../theme/domus_theme.dart';
 enum LoteFormAction { saved, savedContinue, deleted }
 
 class LoteFormResult {
-  const LoteFormResult(this.action, {this.quantity});
+  const LoteFormResult(this.action, {this.quantity, this.expiration});
   final LoteFormAction action;
   final num? quantity;
+  final String? expiration;
 }
+
+String _fmtDate(DateTime d) => '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+String _fmtDateBr(DateTime d) => '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
 
 /// Bottom sheet de criar/editar lote — equivalente nativo de
 /// `src/components/inventory/LoteModal.vue`. `fromScanner` mostra o botão
-/// extra "Salvar e escanear próximo" (mesmo texto/fluxo do Vue).
+/// extra "Salvar e escanear próximo" (mesmo texto/fluxo do Vue). Visual
+/// alinhado ao redesign "Scanner Mobile": cantos retos, stepper de
+/// quantidade igual ao do formulário de item.
 Future<LoteFormResult?> showLoteFormSheet(
   BuildContext context, {
   required String itemId,
   required String workspaceId,
   Map<String, dynamic>? loteToEdit,
   required String unitLabel,
+  String? itemName,
   bool fromScanner = false,
 }) {
   return showModalBottomSheet<LoteFormResult>(
     context: context,
     isScrollControlled: true,
     backgroundColor: DomusColors.surface,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-    ),
+    shape: const RoundedRectangleBorder(),
     builder: (ctx) => _LoteFormSheet(
       itemId: itemId,
       workspaceId: workspaceId,
       loteToEdit: loteToEdit,
       unitLabel: unitLabel,
+      itemName: itemName,
       fromScanner: fromScanner,
     ),
   );
@@ -47,6 +53,7 @@ class _LoteFormSheet extends StatefulWidget {
     required this.workspaceId,
     required this.loteToEdit,
     required this.unitLabel,
+    required this.itemName,
     required this.fromScanner,
   });
 
@@ -54,6 +61,7 @@ class _LoteFormSheet extends StatefulWidget {
   final String workspaceId;
   final Map<String, dynamic>? loteToEdit;
   final String unitLabel;
+  final String? itemName;
   final bool fromScanner;
 
   @override
@@ -90,6 +98,11 @@ class _LoteFormSheetState extends State<_LoteFormSheet> {
 
   num get _quantity => num.tryParse(_quantityCtrl.text.replaceAll(',', '.')) ?? 0;
 
+  void _bumpQuantity(num delta) {
+    final next = (_quantity + delta).clamp(0, 999999);
+    setState(() => _quantityCtrl.text = next == next.roundToDouble() ? next.toInt().toString() : next.toString());
+  }
+
   Future<void> _pickDate({required bool expiration}) async {
     final picked = await showDatePicker(
       context: context,
@@ -107,9 +120,6 @@ class _LoteFormSheetState extends State<_LoteFormSheet> {
     });
   }
 
-  String? _dateOnly(DateTime? d) =>
-      d == null ? null : '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
-
   Future<void> _save({required bool continueScanning}) async {
     if (_quantity <= 0) {
       setState(() => _error = 'Quantidade precisa ser maior que zero.');
@@ -124,8 +134,8 @@ class _LoteFormSheetState extends State<_LoteFormSheet> {
         'item_id': widget.itemId,
         'workspace_id': widget.workspaceId,
         'quantity': _quantity,
-        'expiration_date': _dateOnly(_expirationDate),
-        'purchased_at': _dateOnly(_purchasedAt),
+        'expiration_date': _expirationDate == null ? null : _fmtDate(_expirationDate!),
+        'purchased_at': _fmtDate(_purchasedAt),
       };
       final loteId = widget.loteToEdit?['id'] as String?;
       if (loteId != null) {
@@ -137,6 +147,7 @@ class _LoteFormSheetState extends State<_LoteFormSheet> {
       Navigator.of(context).pop(LoteFormResult(
         continueScanning ? LoteFormAction.savedContinue : LoteFormAction.saved,
         quantity: _quantity,
+        expiration: _expirationDate == null ? null : _fmtDateBr(_expirationDate!),
       ));
     } catch (e) {
       setState(() => _error = 'Não foi possível salvar o lote.');
@@ -165,66 +176,144 @@ class _LoteFormSheetState extends State<_LoteFormSheet> {
   Widget build(BuildContext context) {
     final isEdit = widget.loteToEdit != null;
     return Padding(
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.of(context).viewInsets.bottom,
-      ),
+      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
       child: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+          padding: const EdgeInsets.fromLTRB(18, 10, 18, 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              Center(child: Container(width: 40, height: 4, color: DomusColors.borderStrong)),
+              const SizedBox(height: 16),
               Text(
-                isEdit ? 'Editar Lote' : 'Novo Lote',
-                style: const TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w600,
-                  color: DomusColors.textPrimary,
+                isEdit ? 'EDITAR LOTE' : 'NOVO LOTE',
+                style: const TextStyle(fontSize: 10, letterSpacing: 1.2, color: DomusColors.textMuted),
+              ),
+              if (widget.itemName != null) ...[
+                const SizedBox(height: 2),
+                Text(widget.itemName!, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: Colors.white, letterSpacing: -.2)),
+              ],
+              const SizedBox(height: 22),
+              const Text('QUANTIDADE', style: TextStyle(fontSize: 10, letterSpacing: 1.2, color: DomusColors.textSecondary)),
+              const SizedBox(height: 8),
+              Container(
+                height: 64,
+                decoration: BoxDecoration(border: Border.all(color: DomusColors.borderStrong)),
+                child: Row(
+                  children: [
+                    _StepperButton(icon: Icons.remove_rounded, onTap: () => _bumpQuantity(-1)),
+                    Expanded(
+                      child: Container(
+                        color: DomusColors.background,
+                        alignment: Alignment.center,
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.baseline,
+                          textBaseline: TextBaseline.alphabetic,
+                          children: [
+                            Text(_quantityCtrl.text, style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w600, color: Colors.white, letterSpacing: -.5)),
+                            const SizedBox(width: 8),
+                            Text(widget.unitLabel, style: const TextStyle(fontSize: 14, color: DomusColors.textMuted)),
+                          ],
+                        ),
+                      ),
+                    ),
+                    _StepperButton(icon: Icons.add_rounded, onTap: () => _bumpQuantity(1), highlighted: true),
+                  ],
                 ),
               ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: _quantityCtrl,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: InputDecoration(labelText: 'Quantidade (${widget.unitLabel})'),
-              ),
-              const SizedBox(height: 12),
-              _DateField(
-                label: 'Validade (opcional)',
-                value: _expirationDate,
-                onTap: () => _pickDate(expiration: true),
-                onClear: _expirationDate == null ? null : () => setState(() => _expirationDate = null),
-              ),
-              const SizedBox(height: 12),
-              _DateField(
-                label: 'Comprado em',
-                value: _purchasedAt,
-                onTap: () => _pickDate(expiration: false),
+              const SizedBox(height: 22),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('VALIDADE', style: TextStyle(fontSize: 10, letterSpacing: 1.2, color: DomusColors.textSecondary)),
+                        const SizedBox(height: 8),
+                        InkWell(
+                          onTap: () => _pickDate(expiration: true),
+                          child: Container(
+                            height: 52,
+                            decoration: BoxDecoration(border: Border.all(color: DomusColors.borderStrong)),
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            child: Row(
+                              children: [
+                                const Icon(Icons.calendar_today_rounded, color: DomusColors.amber, size: 16),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    _expirationDate == null ? 'Sem data' : _fmtDateBr(_expirationDate!),
+                                    style: TextStyle(fontSize: 15, color: _expirationDate == null ? DomusColors.textMuted : Colors.white),
+                                  ),
+                                ),
+                                if (_expirationDate != null)
+                                  InkWell(onTap: () => setState(() => _expirationDate = null), child: const Icon(Icons.close_rounded, size: 15, color: DomusColors.textMuted)),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('COMPRADO EM', style: TextStyle(fontSize: 10, letterSpacing: 1.2, color: DomusColors.textSecondary)),
+                        const SizedBox(height: 8),
+                        InkWell(
+                          onTap: () => _pickDate(expiration: false),
+                          child: Container(
+                            height: 52,
+                            decoration: BoxDecoration(border: Border.all(color: DomusColors.border)),
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            alignment: Alignment.centerLeft,
+                            child: Text(_fmtDateBr(_purchasedAt), style: const TextStyle(fontSize: 15, color: DomusColors.textSecondary)),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
               if (_error != null) ...[
                 const SizedBox(height: 12),
                 Text(_error!, style: const TextStyle(color: DomusColors.error, fontSize: 13)),
               ],
-              const SizedBox(height: 20),
+              const SizedBox(height: 24),
               if (isEdit)
-                TextButton(
+                TextButton.icon(
                   onPressed: _saving || _deleting ? null : _delete,
-                  child: _deleting
-                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                      : const Text('Excluir lote', style: TextStyle(color: DomusColors.error)),
+                  icon: _deleting
+                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.delete_outline_rounded, size: 18, color: DomusColors.error),
+                  label: const Text('Excluir lote', style: TextStyle(color: DomusColors.error)),
                 ),
-              FilledButton(
-                onPressed: _saving || _deleting ? null : () => _save(continueScanning: false),
-                child: _saving
-                    ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Text('Salvar'),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(shape: const RoundedRectangleBorder(), minimumSize: const Size.fromHeight(52)),
+                  onPressed: _saving || _deleting ? null : () => _save(continueScanning: widget.fromScanner),
+                  icon: _saving
+                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                      : Icon(widget.fromScanner ? Icons.qr_code_scanner_rounded : Icons.check_rounded, size: 18),
+                  label: Text(widget.fromScanner ? 'Salvar e escanear próximo' : 'Salvar'),
+                ),
               ),
               if (widget.fromScanner) ...[
                 const SizedBox(height: 8),
-                OutlinedButton(
-                  onPressed: _saving || _deleting ? null : () => _save(continueScanning: true),
-                  child: const Text('Salvar e escanear próximo'),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(shape: const RoundedRectangleBorder(), minimumSize: const Size.fromHeight(52)),
+                    onPressed: _saving || _deleting ? null : () => _save(continueScanning: false),
+                    icon: const Icon(Icons.check_rounded, size: 18),
+                    label: const Text('Salvar e ficar aqui'),
+                  ),
                 ),
               ],
             ],
@@ -235,30 +324,22 @@ class _LoteFormSheetState extends State<_LoteFormSheet> {
   }
 }
 
-class _DateField extends StatelessWidget {
-  const _DateField({required this.label, required this.value, required this.onTap, this.onClear});
-
-  final String label;
-  final DateTime? value;
+class _StepperButton extends StatelessWidget {
+  const _StepperButton({required this.icon, required this.onTap, this.highlighted = false});
+  final IconData icon;
   final VoidCallback onTap;
-  final VoidCallback? onClear;
+  final bool highlighted;
 
   @override
   Widget build(BuildContext context) {
-    final text = value == null
-        ? 'Sem data'
-        : '${value!.day.toString().padLeft(2, '0')}/${value!.month.toString().padLeft(2, '0')}/${value!.year}';
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
-      child: InputDecorator(
-        decoration: InputDecoration(
-          labelText: label,
-          suffixIcon: onClear != null
-              ? IconButton(icon: const Icon(Icons.close, size: 18), onPressed: onClear)
-              : const Icon(Icons.calendar_today_rounded, size: 18),
-        ),
-        child: Text(text, style: const TextStyle(color: DomusColors.textPrimary)),
+      child: Container(
+        width: 56,
+        height: 64,
+        color: highlighted ? DomusColors.amberSubtle : Colors.transparent,
+        alignment: Alignment.center,
+        child: Icon(icon, color: highlighted ? DomusColors.amber : DomusColors.textSecondary, size: 20),
       ),
     );
   }

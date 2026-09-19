@@ -16,6 +16,14 @@ import 'theme/domus_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Trava em retrato — a UI (WebView + telas nativas) nunca foi desenhada
+  // pra paisagem. Reforça aqui além do android:screenOrientation no
+  // manifest (alguns devices/launchers em multi-window ignoram só o
+  // manifest).
+  await SystemChrome.setPreferredOrientations([
+    DeviceOrientation.portraitUp,
+    DeviceOrientation.portraitDown,
+  ]);
   // Barra de status transparente sobre o fundo escuro
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,
