@@ -1,0 +1,14 @@
+<svg width="231" height="48" viewBox="0 0 231 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@700&amp;display=swap');
+    .logo-text { font-family: 'Outfit', sans-serif; font-weight: 700; letter-spacing: 0.1em; }
+  </style>
+
+  <g transform="scale(1.5)">
+    <path d="M6 26H26V16C26 10.477 21.523 6 16 6C10.477 6 6 10.477 6 16V26Z" stroke="#F59E0B" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M16 6V12" stroke="#F59E0B" stroke-width="2" stroke-linecap="round"/>
+    <circle cx="16" cy="21" r="2.5" fill="#6366F1"/>
+  </g>
+
+  <text x="56" y="57%" fill="white" font-size="34" dominant-baseline="middle" class="logo-text">DOMUS</text>
+</svg>

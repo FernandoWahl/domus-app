@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Permite HTTP puro (cleartext) só em dev — supabase local e `npm run dev`
+  não têm HTTPS válido pro emulador/dispositivo (10.0.2.2, IP de rede local).
+  HTTPS (produção) sempre funciona independente desse arquivo; ele só afeta
+  tentativas de conexão em texto plano. Se for publicar build de release
+  apontando pra produção (https), pode remover esse arquivo e a referência
+  a ele no AndroidManifest.xml com segurança.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>
