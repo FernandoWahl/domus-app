@@ -62,10 +62,16 @@ const _kTabs = [
     icon: _NavMaterialIcon(Icons.credit_card_outlined, selected: false),
     selectedIcon: _NavMaterialIcon(Icons.credit_card_outlined, selected: true),
   ),
+  _NavTab(
+    label: 'Itens',
+    path: '/inventory/items',
+    icon: _NavMaterialIcon(Icons.inventory_2_outlined, selected: false),
+    selectedIcon: _NavMaterialIcon(Icons.inventory_2_outlined, selected: true),
+  ),
 ];
 
 /// Telas 6 e 8 do mockup:
-/// - 6 · Shell: header nativo + WebView + bottom nav de 5 abas
+/// - 6 · Shell: header nativo + WebView + bottom nav de 6 abas
 /// - 8 · Estado offline quando o WebView falha em carregar
 ///
 /// O menu (ex-drawer) é uma página full-screen (`MenuScreen`) — mais

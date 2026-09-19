@@ -46,3 +46,4 @@ app.*.map.json
 
 # Secrets locais — nunca commitar. Copiar de .env.example.
 .env
+.env.dev.bak
