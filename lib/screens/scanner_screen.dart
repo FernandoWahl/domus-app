@@ -3,6 +3,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../services/supabase_service.dart';
 import '../theme/domus_theme.dart';
+import '../utils/currency.dart';
 import 'item_form_screen.dart';
 import 'lote_form_sheet.dart';
 
@@ -76,6 +77,9 @@ class _ScannerScreenState extends State<ScannerScreen>
   Map<String, dynamic>? _foundItem;
   List<Map<String, dynamic>> _foundLotes = [];
   String? _foundItemPhotoUrl;
+  // Linha de get_estoque_price_stats do item encontrado; null = sem histórico
+  // de preço (bloco "PREÇO / UN" não aparece).
+  Map<String, dynamic>? _foundPriceStats;
 
   // type: 'novo item' | 'lote novo' — mesma distinção da tela de resumo da
   // sessão (redesign, tela 08).
@@ -175,43 +179,48 @@ class _ScannerScreenState extends State<ScannerScreen>
       } catch (_) {}
     }
 
+    final priceStats = await _fetchPriceStats(item['id'] as String);
+
     if (!mounted) return;
     setState(() {
       _foundItem = item;
       _foundLotes = List<Map<String, dynamic>>.from(lotes);
       _foundItemPhotoUrl = photoUrl;
+      _foundPriceStats = priceStats;
     });
   }
 
-  Future<void> _resumeScanning() async {
+  /// Preço é informação complementar — falha aqui não pode travar o scanner.
+  Future<Map<String, dynamic>?> _fetchPriceStats(String itemId) async {
+    try {
+      final rows = await SupabaseService.client.rpc(
+        'get_estoque_price_stats',
+        params: {'p_workspace_id': widget.workspaceId, 'p_item_id': itemId},
+      );
+      final list = List<Map<String, dynamic>>.from(rows as List);
+      return list.isEmpty ? null : list.first;
+    } catch (e) {
+      debugPrint('[scanner] get_estoque_price_stats falhou: $e');
+      return null;
+    }
+  }
+
+  void _resumeScanning() {
+    // Não chama `_controller.start()` aqui: o widget `MobileScanner` já dá
+    // autoStart no controller sozinho quando (re)monta (autoStart:true é o
+    // default). Um start() manual em cima disso corre contra o autoStart e
+    // lança MobileScannerErrorCode.controllerAlreadyInitialized — que o
+    // errorBuilder tratava (errado) como "sem câmera". Deixa o widget cuidar
+    // disso; erro de permissão de verdade continua caindo no errorBuilder.
     setState(() {
       _foundItem = null;
       _foundLotes = [];
       _foundItemPhotoUrl = null;
+      _foundPriceStats = null;
       _pendingEan = null;
       _manualEntryOpen = false;
       _state = _ScanState.scanning;
     });
-    try {
-      await _controller.start();
-    } catch (_) {
-      // A câmera às vezes ainda tá fechando a sessão anterior (troca rápida
-      // entre telas — ver CameraStateMachine CLOSING→CLOSED no logcat) e o
-      // start() falha por race, não por permissão negada de fato. Tenta de
-      // novo antes de assumir que é permissão.
-      await Future.delayed(const Duration(milliseconds: 400));
-      if (!mounted) return;
-      try {
-        await _controller.start();
-      } catch (_) {
-        if (!mounted) return;
-        setState(() {
-          _permissionMessage =
-              'Pra ler o código de barras o app precisa da câmera. Você pode liberar agora ou digitar o código na mão.';
-          _state = _ScanState.permissionDenied;
-        });
-      }
-    }
   }
 
   void _submitManualCode() {
@@ -321,12 +330,23 @@ class _ScannerScreenState extends State<ScannerScreen>
                 }
               },
               errorBuilder: (ctx, error, child) {
+                // controllerAlreadyInitialized é o autoStart do próprio
+                // widget correndo contra um start() ainda em voo (troca
+                // rápida de tela) — não é falta de câmera de verdade, e o
+                // controller já está (ou já vai ficar) rodando sozinho.
+                // Ignora e deixa o próximo rebuild do MobileScanner mostrar
+                // a prévia normal.
+                if (error.errorCode ==
+                    MobileScannerErrorCode.controllerAlreadyInitialized) {
+                  return const ColoredBox(color: Color(0xFF201E1D));
+                }
                 WidgetsBinding.instance.addPostFrameCallback((_) {
                   if (!mounted) return;
+                  final isPermission =
+                      error.errorCode ==
+                      MobileScannerErrorCode.permissionDenied;
                   setState(() {
-                    _permissionMessage =
-                        error.errorCode ==
-                            MobileScannerErrorCode.permissionDenied
+                    _permissionMessage = isPermission
                         ? null
                         : 'Nenhuma câmera encontrada nesse aparelho.';
                     _state = _ScanState.permissionDenied;
@@ -676,6 +696,8 @@ class _ScannerScreenState extends State<ScannerScreen>
               ),
               decoration: const InputDecoration(
                 border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
                 hintText: '789 1000 315507',
                 isCollapsed: true,
               ),
@@ -865,6 +887,8 @@ class _ScannerScreenState extends State<ScannerScreen>
                           style: const TextStyle(color: Colors.white),
                           decoration: const InputDecoration(
                             border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
                             isCollapsed: true,
                             hintText: 'Digite o código',
                           ),
@@ -1135,6 +1159,10 @@ class _ScannerScreenState extends State<ScannerScreen>
                             ],
                           ),
                         ),
+                        if (_foundPriceStats != null) ...[
+                          const SizedBox(height: 12),
+                          _buildPriceStats(_foundPriceStats!),
+                        ],
                         const SizedBox(height: 16),
                         const Text(
                           'LOTES — TOQUE PARA EDITAR',
@@ -1262,6 +1290,20 @@ class _ScannerScreenState extends State<ScannerScreen>
                   ],
                 ),
               ),
+              Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: Text(
+                  (toNum(lote['unit_price']) ?? 0) > 0
+                      ? '${formatBrl(lote['unit_price'])}/un'
+                      : 'sem preço',
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: (toNum(lote['unit_price']) ?? 0) > 0
+                        ? DomusColors.textSecondary
+                        : DomusColors.textVeryMuted,
+                  ),
+                ),
+              ),
               const Icon(
                 Icons.edit_outlined,
                 size: 15,
@@ -1272,6 +1314,63 @@ class _ScannerScreenState extends State<ScannerScreen>
         ),
       );
     }).toList();
+  }
+
+  /// Bloco "PREÇO / UN" — atual (últimos 90d), mediana, menor e maior.
+  Widget _buildPriceStats(Map<String, dynamic> stats) {
+    final current = toNum(stats['current_price']);
+    final median = toNum(stats['median_price']) ?? 0;
+    final diff = current != null && median > 0 ? (current - median) / median * 100 : null;
+
+    Widget cell(String label, num? value, Color color) => Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: const TextStyle(fontSize: 11, color: DomusColors.textMuted)),
+              const SizedBox(height: 2),
+              Text(
+                value == null ? '—' : formatBrlNumber(value),
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: value == null ? DomusColors.textVeryMuted : color),
+              ),
+            ],
+          ),
+        );
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(border: Border.all(color: DomusColors.border)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Text('PREÇO / UN (R\$)', style: TextStyle(fontSize: 10, color: DomusColors.textMuted, letterSpacing: 1.2)),
+              const Spacer(),
+              if (diff != null && diff.abs() >= 0.05)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  color: diff > 0 ? DomusColors.amberSubtle : DomusColors.successSubtle,
+                  child: Text(
+                    '${diff > 0 ? '+' : '−'}${formatBrlNumber(diff.abs(), decimals: 1)}% vs mediana',
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: diff > 0 ? DomusColors.amber : DomusColors.success),
+                  ),
+                )
+              else if (current == null)
+                const Text('sem compra em 90 dias', style: TextStyle(fontSize: 11, color: DomusColors.textMuted)),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              cell('Atual', current, DomusColors.amber),
+              cell('Mediana', median, Colors.white),
+              cell('Menor', toNum(stats['min_price']), DomusColors.success),
+              cell('Maior', toNum(stats['max_price']), DomusColors.error),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 
   // ─── Resumo da sessão (novo — tela 08 do redesign) ────────────────────────

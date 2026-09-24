@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../services/supabase_service.dart';
 import '../theme/domus_theme.dart';
+import '../utils/currency.dart';
+import '../widgets/calculator_sheet.dart';
 
 /// O que aconteceu ao fechar o sheet — espelha os eventos `saved`/
 /// `saved-continue`/`deleted` de `LoteModal.vue`.
@@ -72,6 +74,12 @@ class _LoteFormSheetState extends State<_LoteFormSheet> {
   late final _quantityCtrl = TextEditingController(
     text: '${widget.loteToEdit?['quantity'] ?? 1}',
   );
+  // Preço por unidade (opcional) — máscara de centavos igual ao CurrencyInput.vue.
+  late final _priceCtrl = TextEditingController(
+    text: (toNum(widget.loteToEdit?['unit_price']) ?? 0) > 0
+        ? formatBrlNumber(toNum(widget.loteToEdit!['unit_price'])!)
+        : '',
+  );
   DateTime? _expirationDate;
   late DateTime _purchasedAt;
   bool _saving = false;
@@ -93,10 +101,19 @@ class _LoteFormSheetState extends State<_LoteFormSheet> {
   @override
   void dispose() {
     _quantityCtrl.dispose();
+    _priceCtrl.dispose();
     super.dispose();
   }
 
   num get _quantity => num.tryParse(_quantityCtrl.text.replaceAll(',', '.')) ?? 0;
+
+  double? get _unitPrice => parseBrlInput(_priceCtrl.text);
+
+  Future<void> _openCalculator() async {
+    final value = await showCalculatorSheet(context, initialValue: _unitPrice ?? 0);
+    if (value == null || !mounted) return;
+    setState(() => _priceCtrl.text = value > 0 ? formatBrlNumber(value) : '');
+  }
 
   void _bumpQuantity(num delta) {
     final next = (_quantity + delta).clamp(0, 999999);
@@ -136,6 +153,8 @@ class _LoteFormSheetState extends State<_LoteFormSheet> {
         'quantity': _quantity,
         'expiration_date': _expirationDate == null ? null : _fmtDate(_expirationDate!),
         'purchased_at': _fmtDate(_purchasedAt),
+        // Vazio/0 vira null — preço é opcional.
+        'unit_price': _unitPrice,
       };
       final loteId = widget.loteToEdit?['id'] as String?;
       if (loteId != null) {
@@ -280,6 +299,54 @@ class _LoteFormSheetState extends State<_LoteFormSheet> {
                   ),
                 ],
               ),
+              const SizedBox(height: 22),
+              const Text('PREÇO POR UNIDADE · OPCIONAL', style: TextStyle(fontSize: 10, letterSpacing: 1.2, color: DomusColors.textSecondary)),
+              const SizedBox(height: 8),
+              Container(
+                height: 52,
+                decoration: BoxDecoration(border: Border.all(color: DomusColors.borderStrong)),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      alignment: Alignment.center,
+                      decoration: const BoxDecoration(border: Border(right: BorderSide(color: DomusColors.border))),
+                      child: const Text('R\$', style: TextStyle(fontSize: 15, color: DomusColors.textMuted)),
+                    ),
+                    Expanded(
+                      child: TextField(
+                        controller: _priceCtrl,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: const [CentsInputFormatter()],
+                        onChanged: (_) => setState(() {}),
+                        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: Colors.white),
+                        decoration: const InputDecoration(
+                          hintText: '0,00',
+                          hintStyle: TextStyle(color: DomusColors.textVeryMuted),
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          filled: false,
+                          contentPadding: EdgeInsets.symmetric(horizontal: 14),
+                        ),
+                      ),
+                    ),
+                    InkWell(
+                      onTap: _openCalculator,
+                      child: Container(
+                        width: 52,
+                        alignment: Alignment.center,
+                        decoration: const BoxDecoration(border: Border(left: BorderSide(color: DomusColors.border))),
+                        child: const Icon(Icons.calculate_outlined, color: DomusColors.amber, size: 20, semanticLabel: 'Abrir calculadora'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (_unitPrice != null && _quantity > 0) ...[
+                const SizedBox(height: 6),
+                Text('Total do lote: ${formatBrl(_unitPrice! * _quantity)}', style: const TextStyle(fontSize: 12, color: DomusColors.textMuted)),
+              ],
               if (_error != null) ...[
                 const SizedBox(height: 12),
                 Text(_error!, style: const TextStyle(color: DomusColors.error, fontSize: 13)),
