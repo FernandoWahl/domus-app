@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
@@ -10,7 +11,6 @@ import '../services/supabase_service.dart';
 import '../theme/domus_theme.dart';
 import 'menu_screen.dart';
 import 'scanner_screen.dart';
-
 
 // ─── Definição das abas (tela 6 do mockup) ───────────────────────────────────
 //
@@ -48,13 +48,19 @@ const _kTabs = [
     label: 'Calendário',
     path: '/calendar',
     icon: _NavMaterialIcon(Icons.calendar_month_outlined, selected: false),
-    selectedIcon: _NavMaterialIcon(Icons.calendar_month_outlined, selected: true),
+    selectedIcon: _NavMaterialIcon(
+      Icons.calendar_month_outlined,
+      selected: true,
+    ),
   ),
   _NavTab(
     label: 'Contas',
     path: '/accounts',
     icon: _NavMaterialIcon(Icons.account_balance_outlined, selected: false),
-    selectedIcon: _NavMaterialIcon(Icons.account_balance_outlined, selected: true),
+    selectedIcon: _NavMaterialIcon(
+      Icons.account_balance_outlined,
+      selected: true,
+    ),
   ),
   _NavTab(
     label: 'Cartões',
@@ -101,6 +107,7 @@ class _ShellScreenState extends State<ShellScreen> {
   String _currentPath = '/';
 
   String _avatarInitials = '';
+  List<String> _avatarPhotoUrls = const [];
   bool _showBalances = true;
   int _unreadNotifications = 0;
   Map<String, dynamic>? _currentWorkspace;
@@ -112,21 +119,24 @@ class _ShellScreenState extends State<ShellScreen> {
   @override
   void initState() {
     super.initState();
-    widget.controller.setNavigationDelegate(NavigationDelegate(
-      onWebResourceError: (error) {
-        if (mounted) setState(() => _offline = true);
-      },
-      onPageFinished: (_) {
-        if (mounted) setState(() => _offline = false);
-      },
-    ));
+    widget.controller.setNavigationDelegate(
+      NavigationDelegate(
+        onWebResourceError: (error) {
+          if (mounted) setState(() => _offline = true);
+        },
+        onPageFinished: (_) {
+          if (mounted) setState(() => _offline = false);
+        },
+      ),
+    );
     // Ponte web→nativo — hoje só usada pelo scanner de item (câmera nunca
     // funcionou de verdade dentro da WebView, ver mobile/README.md). O botão
     // "Escanear" em Items.vue chama `window.DomusNative.postMessage(...)`
     // quando embed=1 em vez de navegar pra rota web do scanner.
     widget.controller.addJavaScriptChannel(
       'DomusNative',
-      onMessageReceived: (message) => _handleNativeBridgeMessage(message.message),
+      onMessageReceived: (message) =>
+          _handleNativeBridgeMessage(message.message),
     );
     _bootstrapHeader();
   }
@@ -145,12 +155,26 @@ class _ShellScreenState extends State<ShellScreen> {
     if (workspaceId == null) return;
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
-        builder: (_) => ScannerScreen(workspaceId: workspaceId, workspaceName: _workspaceName),
+        builder: (_) => ScannerScreen(
+          workspaceId: workspaceId,
+          workspaceName: _workspaceName,
+        ),
       ),
     );
     // Algo foi salvo (item/lote) — recarrega o path atual pra lista de
-    // Itens (se estiver aberta atrás) refletir o estoque novo.
-    if (saved == true) _navigateToPath(_currentPath);
+    // Itens (se estiver aberta atrás) refletir o estoque novo. Não usa
+    // _navigateToPath aqui: ela delega pra _onTabTapped quando o path é de
+    // uma aba, e esse método já sai de cara se `index == _selectedIndex`
+    // (mesma aba) — exatamente o nosso caso (voltando pra Itens, que já
+    // era a aba ativa), então o reload nunca acontecia de verdade.
+    if (saved == true) {
+      final tabIdx = _kTabs.indexWhere((t) => t.path == _currentPath);
+      if (tabIdx >= 0) {
+        await _navigateToTab(tabIdx);
+      } else {
+        _navigateToPath(_currentPath);
+      }
+    }
   }
 
   Future<void> _bootstrapHeader() async {
@@ -165,8 +189,7 @@ class _ShellScreenState extends State<ShellScreen> {
     } catch (_) {}
 
     var didInjectWorkspace = false;
-    if (active != null &&
-        workspaces.any((w) => w['id'] == active!['id'])) {
+    if (active != null && workspaces.any((w) => w['id'] == active!['id'])) {
       // ok — workspace do localStorage ainda é membro
     } else if (workspaces.isNotEmpty) {
       active = workspaces.first;
@@ -208,13 +231,33 @@ class _ShellScreenState extends State<ShellScreen> {
       if (parts.length >= 2) {
         initials = '${parts.first[0]}${parts.last[0]}'.toUpperCase();
       } else if (parts.isNotEmpty) {
-        initials =
-            parts.first.substring(0, parts.first.length.clamp(0, 2)).toUpperCase();
+        initials = parts.first
+            .substring(0, parts.first.length.clamp(0, 2))
+            .toUpperCase();
       }
     }
     _avatarInitials = initials.isNotEmpty
         ? initials
         : (user?.email?.substring(0, 2).toUpperCase() ?? 'EU');
+
+    // Foto de verdade antes das iniciais — mesma prioridade do web
+    // (UserAvatar.vue/useGravatar.ts): avatar do Google (vem no
+    // user_metadata quando o login é OAuth) primeiro, Gravatar (hash do
+    // e-mail, `d=404` faz o Gravatar responder 404 se não tem foto
+    // customizada) depois. `_Avatar` tenta cada URL em ordem e só cai pras
+    // iniciais se todas falharem (sem foto em nenhum dos dois).
+    final googlePhoto =
+        (meta['avatar_url'] as String?) ?? (meta['picture'] as String?);
+    final email = user?.email?.trim().toLowerCase();
+    String? gravatarUrl;
+    if (email != null && email.isNotEmpty) {
+      final hash = md5.convert(utf8.encode(email)).toString();
+      gravatarUrl = 'https://www.gravatar.com/avatar/$hash?s=88&d=404';
+    }
+    _avatarPhotoUrls = [
+      if (googlePhoto != null && googlePhoto.isNotEmpty) googlePhoto,
+      ?gravatarUrl,
+    ];
   }
 
   Future<void> _reloadWebView() async {
@@ -225,8 +268,9 @@ class _ShellScreenState extends State<ShellScreen> {
         _currentWorkspace!,
       );
     }
-    await widget.controller
-        .loadRequest(Uri.parse(AppConfig.embeddedUrl(_currentPath)));
+    await widget.controller.loadRequest(
+      Uri.parse(AppConfig.embeddedUrl(_currentPath)),
+    );
   }
 
   void _onTabTapped(int index) {
@@ -248,8 +292,9 @@ class _ShellScreenState extends State<ShellScreen> {
         _currentWorkspace!,
       );
     }
-    await widget.controller
-        .loadRequest(Uri.parse(AppConfig.embeddedUrl(_kTabs[index].path)));
+    await widget.controller.loadRequest(
+      Uri.parse(AppConfig.embeddedUrl(_kTabs[index].path)),
+    );
   }
 
   Future<void> _retry() async {
@@ -297,8 +342,9 @@ class _ShellScreenState extends State<ShellScreen> {
           _currentWorkspace!,
         );
       }
-      await widget.controller
-          .loadRequest(Uri.parse(AppConfig.embeddedUrl(path)));
+      await widget.controller.loadRequest(
+        Uri.parse(AppConfig.embeddedUrl(path)),
+      );
     });
   }
 
@@ -340,6 +386,7 @@ class _ShellScreenState extends State<ShellScreen> {
               pageTitle: _pageTitle,
               workspaceName: _workspaceName,
               avatarInitials: _avatarInitials,
+              avatarPhotoUrls: _avatarPhotoUrls,
               showBalances: _showBalances,
               unreadCount: _unreadNotifications,
               onMenuTap: _openMenu,
@@ -449,8 +496,9 @@ class _ShellScreenState extends State<ShellScreen> {
                         color: selected
                             ? DomusColors.amber
                             : DomusColors.textPrimary,
-                        fontWeight:
-                            selected ? FontWeight.w600 : FontWeight.normal,
+                        fontWeight: selected
+                            ? FontWeight.w600
+                            : FontWeight.normal,
                       ),
                     ),
                     trailing: selected
@@ -479,8 +527,7 @@ class _ShellScreenState extends State<ShellScreen> {
     });
     await SessionBridge.injectActiveWorkspace(widget.controller, workspace);
     await SessionBridge.injectSession(widget.controller);
-    await widget.controller
-        .loadRequest(Uri.parse(AppConfig.embeddedUrl('/')));
+    await widget.controller.loadRequest(Uri.parse(AppConfig.embeddedUrl('/')));
     final wsId = workspace['id'] as String?;
     if (wsId != null) {
       final unread = await HeaderService.unreadNotificationCount(wsId);
@@ -496,10 +543,9 @@ class _ShellScreenState extends State<ShellScreen> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
       ),
       builder: (ctx) {
-        final email =
-            SupabaseService.currentSession?.user.email ?? '';
-        final name = (SupabaseService
-                    .currentSession?.user.userMetadata?['full_name']
+        final email = SupabaseService.currentSession?.user.email ?? '';
+        final name =
+            (SupabaseService.currentSession?.user.userMetadata?['full_name']
                 as String?) ??
             'Usuário';
         return SafeArea(
@@ -507,7 +553,10 @@ class _ShellScreenState extends State<ShellScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               ListTile(
-                leading: _Avatar(initials: _avatarInitials),
+                leading: _Avatar(
+                  initials: _avatarInitials,
+                  photoUrls: _avatarPhotoUrls,
+                ),
                 title: Text(
                   name,
                   style: const TextStyle(
@@ -522,20 +571,28 @@ class _ShellScreenState extends State<ShellScreen> {
               ),
               const Divider(height: 1, color: DomusColors.border),
               ListTile(
-                leading: const Icon(Icons.account_circle_outlined,
-                    color: DomusColors.textSecondary),
-                title: const Text('Editar perfil',
-                    style: TextStyle(color: DomusColors.textPrimary)),
+                leading: const Icon(
+                  Icons.account_circle_outlined,
+                  color: DomusColors.textSecondary,
+                ),
+                title: const Text(
+                  'Editar perfil',
+                  style: TextStyle(color: DomusColors.textPrimary),
+                ),
                 onTap: () {
                   Navigator.of(ctx).pop();
                   _navigateToPath('/settings/user-profile');
                 },
               ),
               ListTile(
-                leading: const Icon(Icons.home_outlined,
-                    color: DomusColors.textSecondary),
-                title: const Text('Meus Espaços',
-                    style: TextStyle(color: DomusColors.textPrimary)),
+                leading: const Icon(
+                  Icons.home_outlined,
+                  color: DomusColors.textSecondary,
+                ),
+                title: const Text(
+                  'Meus Espaços',
+                  style: TextStyle(color: DomusColors.textPrimary),
+                ),
                 onTap: () {
                   Navigator.of(ctx).pop();
                   _navigateToPath('/settings/my-spaces');
@@ -559,10 +616,14 @@ class _ShellScreenState extends State<ShellScreen> {
               ),
               const Divider(height: 1, color: DomusColors.border),
               ListTile(
-                leading: const Icon(Icons.logout_rounded,
-                    color: DomusColors.textSecondary),
-                title: const Text('Sair',
-                    style: TextStyle(color: DomusColors.textPrimary)),
+                leading: const Icon(
+                  Icons.logout_rounded,
+                  color: DomusColors.textSecondary,
+                ),
+                title: const Text(
+                  'Sair',
+                  style: TextStyle(color: DomusColors.textPrimary),
+                ),
                 onTap: () {
                   Navigator.of(ctx).pop();
                   _signOut();
@@ -584,6 +645,7 @@ class _DomusHeader extends StatelessWidget {
     required this.pageTitle,
     required this.workspaceName,
     required this.avatarInitials,
+    this.avatarPhotoUrls = const [],
     required this.showBalances,
     required this.unreadCount,
     required this.onMenuTap,
@@ -596,6 +658,7 @@ class _DomusHeader extends StatelessWidget {
   final String pageTitle;
   final String workspaceName;
   final String avatarInitials;
+  final List<String> avatarPhotoUrls;
   final bool showBalances;
   final int unreadCount;
   final VoidCallback onMenuTap;
@@ -617,8 +680,11 @@ class _DomusHeader extends StatelessWidget {
         children: [
           _HeaderIconButton(
             onTap: onMenuTap,
-            child: const Icon(Icons.menu_rounded,
-                size: 22, color: DomusColors.textSecondary),
+            child: const Icon(
+              Icons.menu_rounded,
+              size: 22,
+              color: DomusColors.textSecondary,
+            ),
           ),
 
           Expanded(
@@ -645,8 +711,11 @@ class _DomusHeader extends StatelessWidget {
                               ),
                             ),
                           ),
-                          const Icon(Icons.keyboard_arrow_down_rounded,
-                              size: 12, color: DomusColors.amber),
+                          const Icon(
+                            Icons.keyboard_arrow_down_rounded,
+                            size: 12,
+                            color: DomusColors.amber,
+                          ),
                         ],
                       )
                     else
@@ -689,8 +758,11 @@ class _DomusHeader extends StatelessWidget {
             child: Stack(
               clipBehavior: Clip.none,
               children: [
-                const Icon(Icons.notifications_outlined,
-                    size: 21, color: DomusColors.textSecondary),
+                const Icon(
+                  Icons.notifications_outlined,
+                  size: 21,
+                  color: DomusColors.textSecondary,
+                ),
                 if (unreadCount > 0)
                   Positioned(
                     top: -4,
@@ -722,7 +794,10 @@ class _DomusHeader extends StatelessWidget {
           const SizedBox(width: 4),
           GestureDetector(
             onTap: onAvatarTap,
-            child: _Avatar(initials: avatarInitials),
+            child: _Avatar(
+              initials: avatarInitials,
+              photoUrls: avatarPhotoUrls,
+            ),
           ),
         ],
       ),
@@ -745,13 +820,34 @@ class _HeaderIconButton extends StatelessWidget {
   }
 }
 
-class _Avatar extends StatelessWidget {
-  const _Avatar({required this.initials});
+/// Avatar do usuário: tenta a foto do Google, depois o Gravatar (mesma
+/// prioridade do `UserAvatar.vue` no web), e só cai nas iniciais se nenhuma
+/// das duas responder com uma imagem de verdade. `photoUrls` já vem nessa
+/// ordem de prioridade de `_ShellScreenState._loadAvatarInitials`.
+class _Avatar extends StatefulWidget {
+  const _Avatar({required this.initials, this.photoUrls = const []});
 
   final String initials;
+  final List<String> photoUrls;
+
+  @override
+  State<_Avatar> createState() => _AvatarState();
+}
+
+class _AvatarState extends State<_Avatar> {
+  int _candidateIndex = 0;
+
+  @override
+  void didUpdateWidget(covariant _Avatar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.photoUrls != widget.photoUrls) _candidateIndex = 0;
+  }
 
   @override
   Widget build(BuildContext context) {
+    final photoUrl = _candidateIndex < widget.photoUrls.length
+        ? widget.photoUrls[_candidateIndex]
+        : null;
     return Container(
       width: 34,
       height: 34,
@@ -759,16 +855,43 @@ class _Avatar extends StatelessWidget {
         color: DomusColors.indigo,
         shape: BoxShape.circle,
       ),
-      child: Center(
-        child: Text(
-          initials,
-          style: const TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: Colors.white,
-          ),
-        ),
-      ),
+      clipBehavior: Clip.antiAlias,
+      child: photoUrl == null
+          ? Center(
+              child: Text(
+                widget.initials,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.white,
+                ),
+              ),
+            )
+          : Image.network(
+              photoUrl,
+              key: ValueKey(photoUrl),
+              width: 34,
+              height: 34,
+              fit: BoxFit.cover,
+              errorBuilder: (context, error, stackTrace) {
+                // Falhou (404 do Gravatar sem foto, URL do Google
+                // expirada, etc.) — tenta a próxima da lista depois do
+                // frame atual; se essa já era a última, cai nas iniciais.
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted) setState(() => _candidateIndex++);
+                });
+                return Center(
+                  child: Text(
+                    widget.initials,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white,
+                    ),
+                  ),
+                );
+              },
+            ),
     );
   }
 }
