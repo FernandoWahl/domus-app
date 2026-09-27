@@ -109,7 +109,7 @@ class _ScannerScreenState extends State<ScannerScreen>
       final existing = await SupabaseService.client
           .from('estoque_items')
           .select(
-            '*, categories(name), estoque_brands(name), estoque_locations(name)',
+            '*, categories:category_resolved(name), estoque_brands(name), estoque_locations(name)',
           )
           .eq('workspace_id', widget.workspaceId)
           .eq('ean', ean)

@@ -133,11 +133,16 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
 
   Future<void> _fetchCategories() async {
     final data = await SupabaseService.client
-        .from('categories')
-        .select('id, name, parent_id')
+        .from('categories_resolved')
+        .select('id, name, parent_id, is_hidden')
         .eq('type', 'estoque')
-        .or('workspace_id.is.null,workspace_id.eq.${widget.workspaceId}');
-    if (mounted) setState(() => _categories = List<Map<String, dynamic>>.from(data));
+        .eq('workspace_id', widget.workspaceId);
+    // Categoria padrão oculta no workspace sai das opções — exceto a que o
+    // item já usa (senão o seletor ficaria sem o valor atual).
+    final rows = List<Map<String, dynamic>>.from(data)
+        .where((c) => c['is_hidden'] != true || c['id'] == _categoryId)
+        .toList();
+    if (mounted) setState(() => _categories = rows);
   }
 
   Future<void> _fetchLocations() async {
