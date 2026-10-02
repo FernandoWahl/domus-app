@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../config/app_config.dart';
+import '../services/app_lock_service.dart';
 import '../services/header_service.dart';
 import '../services/session_bridge.dart';
 import '../services/supabase_service.dart';
@@ -778,7 +779,34 @@ class _ShellScreenState extends State<ShellScreen> {
     );
   }
 
+  /// Liga/desliga o bloqueio por digital. Os dois sentidos pedem a digital:
+  /// ligar confirma que o aparelho tem biometria funcionando (senão o usuário
+  /// se trancaria pra fora), desligar impede que outra pessoa com o app
+  /// aberto remova a proteção.
+  Future<void> _toggleAppLock(bool enable) async {
+    final messenger = ScaffoldMessenger.of(context);
+    if (enable && !await AppLockService.isSupported()) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Configure uma digital ou bloqueio de tela no aparelho para usar isso.',
+          ),
+        ),
+      );
+      return;
+    }
+    final ok = await AppLockService.authenticate(
+      enable
+          ? 'Confirme para ativar o bloqueio'
+          : 'Confirme para desativar o bloqueio',
+    );
+    if (!ok) return;
+    await AppLockService.setEnabled(enable);
+  }
+
   Future<void> _signOut() async {
+    // Sem sessão não há o que proteger — e o bloqueio travaria a tela de login.
+    await AppLockService.setEnabled(false);
     try {
       await SessionBridge.clearActiveWorkspace(widget.controller);
       await widget.controller.runJavaScript('localStorage.clear();');
@@ -976,6 +1004,29 @@ class _ShellScreenState extends State<ShellScreen> {
                   Navigator.of(ctx).pop();
                   _toggleBalances();
                 },
+              ),
+              ValueListenableBuilder<bool>(
+                valueListenable: AppLockService.enabled,
+                builder: (context, lockOn, _) => SwitchListTile(
+                  secondary: const Icon(
+                    Icons.fingerprint,
+                    color: DomusColors.textSecondary,
+                  ),
+                  activeThumbColor: DomusColors.amber,
+                  title: const Text(
+                    'Bloquear com digital',
+                    style: TextStyle(color: DomusColors.textPrimary),
+                  ),
+                  subtitle: const Text(
+                    'Pede a digital ao abrir e quando a tela travar',
+                    style: TextStyle(
+                      color: DomusColors.textMuted,
+                      fontSize: 12,
+                    ),
+                  ),
+                  value: lockOn,
+                  onChanged: (value) => _toggleAppLock(value),
+                ),
               ),
               const Divider(height: 1, color: DomusColors.border),
               ListTile(

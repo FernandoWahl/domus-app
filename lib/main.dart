@@ -13,6 +13,7 @@ import 'screens/shell_screen.dart';
 import 'services/session_bridge.dart';
 import 'services/supabase_service.dart';
 import 'theme/domus_theme.dart';
+import 'widgets/app_lock_gate.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -55,6 +56,9 @@ class DomusApp extends StatelessWidget {
       title: 'Domus',
       debugShowCheckedModeBanner: false,
       theme: buildDomusTheme(),
+      // Bloqueio por digital: cobre o app todo (inclusive telas empilhadas).
+      builder: (context, child) =>
+          AppLockGate(child: child ?? const SizedBox.shrink()),
       home: const AppRoot(),
     );
   }

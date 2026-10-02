@@ -46,6 +46,8 @@ dependencies:
   # Já vinha transitivo via supabase_flutter (login OAuth) — declarado direto
   # agora que o Cato nativo usa pra abrir links das respostas da IA.
   url_launcher: ^6.3.2
+  local_auth: ^3.0.2
+  shared_preferences: ^2.5.5
 
 dev_dependencies:
   flutter_test:
