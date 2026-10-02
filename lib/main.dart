@@ -24,14 +24,16 @@ Future<void> main() async {
     DeviceOrientation.portraitUp,
     DeviceOrientation.portraitDown,
   ]);
-  // Barra de status transparente sobre o fundo escuro. Barra de navegação do
-  // sistema (gesture bar) pintada igual ao fundo do app — sem isso ela
-  // renderiza preto puro por padrão, mais escuro que DomusColors.background
-  // (#09090b), e quebra o efeito "flutuante" da bottom nav (pílula com fundo
-  // do app visível ao redor vira uma pílula com uma faixa preta colada nela).
+  // Barra de status na cor da superfície (mesmo cinza do header/pílula) —
+  // transparente deixava o fundo quase-preto do app (#09090b) aparecer atrás
+  // e parecer "preta". Barra de navegação do sistema (gesture bar) pintada
+  // igual ao fundo do app — sem isso ela renderiza preto puro por padrão,
+  // mais escuro que DomusColors.background, e quebra o efeito "flutuante" da
+  // bottom nav (pílula com fundo do app visível ao redor vira uma pílula com
+  // uma faixa preta colada nela).
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
-      statusBarColor: Colors.transparent,
+      statusBarColor: DomusColors.surface,
       statusBarBrightness: Brightness.dark,
       statusBarIconBrightness: Brightness.light,
       systemNavigationBarColor: DomusColors.background,
