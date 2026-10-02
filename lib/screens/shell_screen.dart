@@ -40,6 +40,7 @@ class _NavTab {
     required this.icon,
     required this.selectedIcon,
     this.subTabs = const [],
+    this.accentAlways = false,
   });
 
   final String label;
@@ -48,6 +49,9 @@ class _NavTab {
   final Widget selectedIcon;
   // Primeiro item é sempre o próprio `path` (mesma convenção do sections.ts).
   final List<_SubTab> subTabs;
+  // Cato: ícone/label sempre âmbar, mesmo sem ser a aba ativa — é a única
+  // exceção às 5 abas "iguais" (não tem página própria com estado, é a IA).
+  final bool accentAlways;
 }
 
 const _kTabs = [
@@ -84,6 +88,16 @@ const _kTabs = [
         icon: Icons.swap_horiz_rounded,
       ),
     ],
+  ),
+  _NavTab(
+    label: 'Cato',
+    path: '/chat',
+    // `selected: true` nos dois — ícone sempre âmbar, ativa ou não (ver
+    // accentAlways). O peso do label (negrito só quando é a aba ativa de
+    // verdade) é quem sinaliza seleção, não a cor.
+    icon: _NavMaterialIcon(Icons.forum_rounded, selected: true),
+    selectedIcon: _NavMaterialIcon(Icons.forum_rounded, selected: true),
+    accentAlways: true,
   ),
   _NavTab(
     label: 'Contas',
@@ -189,7 +203,8 @@ class _MoreItem {
 }
 
 const _kMoreItems = [
-  _MoreItem(label: 'Cato', path: '/chat', icon: Icons.forum_rounded),
+  // Cato não entra aqui — virou uma das abas da bottom nav (ícone sempre
+  // âmbar), não precisa de 2 caminhos pra chegar no mesmo lugar.
   _MoreItem(
     label: 'Calendário',
     path: '/calendar',
@@ -1219,6 +1234,9 @@ class _DomusBottomNav extends StatelessWidget {
           children: List.generate(_kTabs.length, (i) {
             final tab = _kTabs[i];
             final isSelected = i == selectedIndex;
+            // Cato (accentAlways) fica com a cor de destaque sempre — só o
+            // PESO do label (negrito) ainda marca a aba ativa de verdade.
+            final accented = isSelected || tab.accentAlways;
             return Expanded(
               child: GestureDetector(
                 onTap: () => onTabTapped(i),
@@ -1227,26 +1245,18 @@ class _DomusBottomNav extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.center,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    IconTheme(
-                      data: IconThemeData(
-                        color: isSelected
-                            ? DomusColors.amber
-                            : DomusColors.textMuted,
-                        size: 20,
-                      ),
-                      child: isSelected ? tab.selectedIcon : tab.icon,
-                    ),
+                    isSelected ? tab.selectedIcon : tab.icon,
                     const SizedBox(height: 3),
                     Text(
                       tab.label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 10,
+                        fontSize: 9.5,
                         fontWeight: isSelected
                             ? FontWeight.w600
                             : FontWeight.normal,
-                        color: isSelected
+                        color: accented
                             ? DomusColors.amber
                             : DomusColors.textMuted,
                       ),
