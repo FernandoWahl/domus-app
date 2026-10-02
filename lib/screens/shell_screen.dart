@@ -76,7 +76,11 @@ const _kTabs = [
 // hambúrguer em vez de uma tela cheia (era a MenuScreen antiga, removida:
 // os ~20 itens achatados viravam confusos ao lado dos 5 da bottom nav).
 class _MoreItem {
-  const _MoreItem({required this.label, required this.path, required this.icon});
+  const _MoreItem({
+    required this.label,
+    required this.path,
+    required this.icon,
+  });
 
   final String label;
   final String path;
@@ -90,11 +94,7 @@ const _kMoreItems = [
     path: '/calendar',
     icon: Icons.calendar_month_outlined,
   ),
-  _MoreItem(
-    label: 'Gráficos',
-    path: '/graphs',
-    icon: Icons.show_chart_rounded,
-  ),
+  _MoreItem(label: 'Gráficos', path: '/graphs', icon: Icons.show_chart_rounded),
   _MoreItem(
     label: 'Categorias, tags e regras',
     path: '/categories',
@@ -365,13 +365,19 @@ class _ShellScreenState extends State<ShellScreen> {
                 return ListTile(
                   leading: Icon(
                     item.icon,
-                    color: selected ? DomusColors.amber : DomusColors.textSecondary,
+                    color: selected
+                        ? DomusColors.amber
+                        : DomusColors.textSecondary,
                   ),
                   title: Text(
                     item.label,
                     style: TextStyle(
-                      color: selected ? DomusColors.amber : DomusColors.textPrimary,
-                      fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
+                      color: selected
+                          ? DomusColors.amber
+                          : DomusColors.textPrimary,
+                      fontWeight: selected
+                          ? FontWeight.w600
+                          : FontWeight.normal,
                     ),
                   ),
                   trailing: const Icon(
@@ -467,18 +473,33 @@ class _ShellScreenState extends State<ShellScreen> {
               onAvatarTap: _openAvatarMenu,
             ),
 
-            // ─ WebView ou tela offline ─────────────────────────────────────
+            // ─ WebView (ou offline) com a bottom nav flutuando por cima,
+            // não numa linha própria abaixo — a WebView ocupa a tela toda
+            // até embaixo, a pílula fica sobreposta, translúcida (blur), pra
+            // ela realmente "flutuar sobre o conteúdo" em vez de empurrá-lo.
+            // A página web (html.embedded) já reserva padding-bottom pro
+            // tamanho da pílula (ver --app-bottom-nav em main.css) pra nada
+            // ficar escondido atrás dela.
             Expanded(
-              child: _offline
-                  ? _OfflineView(onRetry: _retry)
-                  : WebViewWidget(controller: widget.controller),
-            ),
-
-            // ─ Bottom nav (tela 6) ─────────────────────────────────────────
-            _DomusBottomNav(
-              selectedIndex: _selectedIndex,
-              onTabTapped: _onTabTapped,
-              offline: _offline,
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: _offline
+                        ? _OfflineView(onRetry: _retry)
+                        : WebViewWidget(controller: widget.controller),
+                  ),
+                  Positioned(
+                    left: 14,
+                    right: 14,
+                    bottom: 14,
+                    child: _DomusBottomNav(
+                      selectedIndex: _selectedIndex,
+                      onTabTapped: _onTabTapped,
+                      offline: _offline,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -982,67 +1003,70 @@ class _DomusBottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Pílula flutuante, destacada da borda — não uma barra encostada nas
-    // bordas da tela (era o visual anterior, mais "barra de ferramenta").
+    // Pílula flutuando POR CIMA da WebView (posicionada via Stack pelo
+    // chamador, não numa linha própria) — cor translúcida deixa o conteúdo
+    // por trás aparecer de leve em vez de tapar com uma superfície opaca.
+    // Sem BackdropFilter de propósito: blur não compõe de forma confiável
+    // sobre PlatformView (WebView) no Android — a camada nativa do WebView
+    // não entra no sample do blur do Flutter, podendo virar um retângulo
+    // sólido/preto em vez de desfocar. Cor com alpha simples sempre funciona.
     return Opacity(
       opacity: offline ? 0.45 : 1.0,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
-        child: Container(
-          height: 64,
-          decoration: BoxDecoration(
-            color: DomusColors.surface,
-            borderRadius: BorderRadius.circular(22),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.38),
-                blurRadius: 26,
-                offset: const Offset(0, 10),
-              ),
-            ],
-          ),
-          child: Row(
-            children: List.generate(_kTabs.length, (i) {
-              final tab = _kTabs[i];
-              final isSelected = i == selectedIndex;
-              return Expanded(
-                child: GestureDetector(
-                  onTap: () => onTabTapped(i),
-                  behavior: HitTestBehavior.opaque,
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconTheme(
-                        data: IconThemeData(
-                          color: isSelected
-                              ? DomusColors.amber
-                              : DomusColors.textMuted,
-                          size: 20,
-                        ),
-                        child: isSelected ? tab.selectedIcon : tab.icon,
+      child: Container(
+        height: 64,
+        decoration: BoxDecoration(
+          color: DomusColors.surface.withValues(alpha: 0.82),
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.35),
+              blurRadius: 24,
+              offset: const Offset(0, 8),
+            ),
+          ],
+        ),
+        child: Row(
+          children: List.generate(_kTabs.length, (i) {
+            final tab = _kTabs[i];
+            final isSelected = i == selectedIndex;
+            return Expanded(
+              child: GestureDetector(
+                onTap: () => onTabTapped(i),
+                behavior: HitTestBehavior.opaque,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconTheme(
+                      data: IconThemeData(
+                        color: isSelected
+                            ? DomusColors.amber
+                            : DomusColors.textMuted,
+                        size: 20,
                       ),
-                      const SizedBox(height: 3),
-                      Text(
-                        tab.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: isSelected
-                              ? FontWeight.w600
-                              : FontWeight.normal,
-                          color: isSelected
-                              ? DomusColors.amber
-                              : DomusColors.textMuted,
-                        ),
+                      child: isSelected ? tab.selectedIcon : tab.icon,
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      tab.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: isSelected
+                            ? FontWeight.w600
+                            : FontWeight.normal,
+                        color: isSelected
+                            ? DomusColors.amber
+                            : DomusColors.textMuted,
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-              );
-            }),
-          ),
+              ),
+            );
+          }),
         ),
       ),
     );

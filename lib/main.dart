@@ -24,12 +24,21 @@ Future<void> main() async {
     DeviceOrientation.portraitUp,
     DeviceOrientation.portraitDown,
   ]);
-  // Barra de status transparente sobre o fundo escuro
-  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
-    statusBarColor: Colors.transparent,
-    statusBarBrightness: Brightness.dark,
-    statusBarIconBrightness: Brightness.light,
-  ));
+  // Barra de status transparente sobre o fundo escuro. Barra de navegação do
+  // sistema (gesture bar) pintada igual ao fundo do app — sem isso ela
+  // renderiza preto puro por padrão, mais escuro que DomusColors.background
+  // (#09090b), e quebra o efeito "flutuante" da bottom nav (pílula com fundo
+  // do app visível ao redor vira uma pílula com uma faixa preta colada nela).
+  SystemChrome.setSystemUIOverlayStyle(
+    const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarBrightness: Brightness.dark,
+      statusBarIconBrightness: Brightness.light,
+      systemNavigationBarColor: DomusColors.background,
+      systemNavigationBarIconBrightness: Brightness.light,
+      systemNavigationBarDividerColor: Colors.transparent,
+    ),
+  );
   await dotenv.load(fileName: '.env');
   await SupabaseService.init();
   runApp(const DomusApp());
@@ -71,8 +80,8 @@ class _AppRootState extends State<AppRoot> {
   @override
   void initState() {
     super.initState();
-    _controller =
-        WebViewController()..setJavaScriptMode(JavaScriptMode.unrestricted);
+    _controller = WebViewController()
+      ..setJavaScriptMode(JavaScriptMode.unrestricted);
     _setupFileSelector();
     _bootstrap();
   }
@@ -245,10 +254,7 @@ class _SplashScreen extends StatelessWidget {
             const SizedBox(height: 8),
             const Text(
               'O seu lar, organizado',
-              style: TextStyle(
-                fontSize: 13,
-                color: DomusColors.textMuted,
-              ),
+              style: TextStyle(fontSize: 13, color: DomusColors.textMuted),
             ),
             const SizedBox(height: 40),
             // Barra de progresso estilizada
@@ -278,10 +284,7 @@ class _SplashScreen extends StatelessWidget {
             const SizedBox(height: 16),
             const Text(
               'Restaurando sua sessão…',
-              style: TextStyle(
-                fontSize: 12,
-                color: DomusColors.textSecondary,
-              ),
+              style: TextStyle(fontSize: 12, color: DomusColors.textSecondary),
             ),
           ],
         ),
@@ -308,10 +311,7 @@ class _DomusLogoWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return CustomPaint(
-      size: Size(size, size),
-      painter: _LogoPainter(),
-    );
+    return CustomPaint(size: Size(size, size), painter: _LogoPainter());
   }
 }
 
