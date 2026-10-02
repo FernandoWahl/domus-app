@@ -9,13 +9,15 @@ import '../services/header_service.dart';
 import '../services/session_bridge.dart';
 import '../services/supabase_service.dart';
 import '../theme/domus_theme.dart';
-import 'menu_screen.dart';
 import 'scanner_screen.dart';
 
-// ─── Definição das abas (tela 6 do mockup) ───────────────────────────────────
+// ─── Definição das abas ───────────────────────────────────────────────────────
 //
-// As 5 abas do bottom nav mapeiam diretamente nas rotas do Vue Router.
-// Labels e ícones seguem o mockup exatamente.
+// Espelha PRIMARY_DESTINATIONS de src/navigation/sections.ts (raiz do repo) —
+// mesmos 5 destinos fixos que a sidebar/bottom-nav do web usam. Mudou lá,
+// muda aqui. As sub-abas de cada destino (ex: Extrato/Receitas/Despesas de
+// Lançamentos) não têm equivalente nativo — continuam só dentro da WebView,
+// trocadas pelo seletor do próprio título da página (SectionTitleMenu.vue).
 
 class _NavTab {
   const _NavTab({
@@ -33,55 +35,87 @@ class _NavTab {
 
 const _kTabs = [
   _NavTab(
-    label: 'Resumo',
+    label: 'Início',
     path: '/',
-    icon: _NavMaterialIcon(Icons.grid_view_rounded, selected: false),
-    selectedIcon: _NavMaterialIcon(Icons.grid_view_rounded, selected: true),
+    icon: _NavMaterialIcon(Icons.home_outlined, selected: false),
+    selectedIcon: _NavMaterialIcon(Icons.home_rounded, selected: true),
   ),
   _NavTab(
-    label: 'Cato',
-    path: '/chat',
-    icon: _NavMaterialIcon(Icons.forum_rounded, selected: false),
-    selectedIcon: _NavMaterialIcon(Icons.forum_rounded, selected: true),
-  ),
-  _NavTab(
-    label: 'Calendário',
-    path: '/calendar',
-    icon: _NavMaterialIcon(Icons.calendar_month_outlined, selected: false),
-    selectedIcon: _NavMaterialIcon(
-      Icons.calendar_month_outlined,
-      selected: true,
-    ),
+    label: 'Lançamentos',
+    path: '/transactions/statement',
+    icon: _NavMaterialIcon(Icons.receipt_long_outlined, selected: false),
+    selectedIcon: _NavMaterialIcon(Icons.receipt_long_rounded, selected: true),
   ),
   _NavTab(
     label: 'Contas',
     path: '/accounts',
-    icon: _NavMaterialIcon(Icons.account_balance_outlined, selected: false),
+    icon: _NavMaterialIcon(
+      Icons.account_balance_wallet_outlined,
+      selected: false,
+    ),
     selectedIcon: _NavMaterialIcon(
-      Icons.account_balance_outlined,
+      Icons.account_balance_wallet_rounded,
       selected: true,
     ),
   ),
   _NavTab(
-    label: 'Cartões',
-    path: '/credit-cards',
-    icon: _NavMaterialIcon(Icons.credit_card_outlined, selected: false),
-    selectedIcon: _NavMaterialIcon(Icons.credit_card_outlined, selected: true),
+    label: 'Planejar',
+    path: '/budgets',
+    icon: _NavMaterialIcon(Icons.savings_outlined, selected: false),
+    selectedIcon: _NavMaterialIcon(Icons.savings_rounded, selected: true),
   ),
   _NavTab(
-    label: 'Itens',
+    label: 'Casa',
     path: '/inventory/items',
-    icon: _NavMaterialIcon(Icons.inventory_2_outlined, selected: false),
-    selectedIcon: _NavMaterialIcon(Icons.inventory_2_outlined, selected: true),
+    icon: _NavMaterialIcon(Icons.kitchen_outlined, selected: false),
+    selectedIcon: _NavMaterialIcon(Icons.kitchen_rounded, selected: true),
+  ),
+];
+
+// Espelha MORE_DESTINATIONS de sections.ts — abre na folha "Mais" do
+// hambúrguer em vez de uma tela cheia (era a MenuScreen antiga, removida:
+// os ~20 itens achatados viravam confusos ao lado dos 5 da bottom nav).
+class _MoreItem {
+  const _MoreItem({required this.label, required this.path, required this.icon});
+
+  final String label;
+  final String path;
+  final IconData icon;
+}
+
+const _kMoreItems = [
+  _MoreItem(label: 'Cato', path: '/chat', icon: Icons.forum_rounded),
+  _MoreItem(
+    label: 'Calendário',
+    path: '/calendar',
+    icon: Icons.calendar_month_outlined,
+  ),
+  _MoreItem(
+    label: 'Gráficos',
+    path: '/graphs',
+    icon: Icons.show_chart_rounded,
+  ),
+  _MoreItem(
+    label: 'Categorias, tags e regras',
+    path: '/categories',
+    icon: Icons.folder_outlined,
+  ),
+  _MoreItem(
+    label: 'Localizações e marcas',
+    path: '/inventory/catalogs',
+    icon: Icons.place_outlined,
+  ),
+  _MoreItem(
+    label: 'Configurações',
+    path: '/settings',
+    icon: Icons.settings_outlined,
   ),
 ];
 
 /// Telas 6 e 8 do mockup:
-/// - 6 · Shell: header nativo + WebView + bottom nav de 6 abas
+/// - 6 · Shell: header nativo + WebView + bottom nav de 5 abas (pílula
+///   flutuante) + folha "Mais" pro resto (aberta pelo hambúrguer do header)
 /// - 8 · Estado offline quando o WebView falha em carregar
-///
-/// O menu (ex-drawer) é uma página full-screen (`MenuScreen`) — mais
-/// liberdade de layout do que o Drawer lateral.
 ///
 /// Recebe um [WebViewController] já autenticado (handoff feito em AppRoot).
 class ShellScreen extends StatefulWidget {
@@ -302,25 +336,59 @@ class _ShellScreenState extends State<ShellScreen> {
     await _navigateToTab(_selectedIndex);
   }
 
-  void _navigateDrawerItem(String path) {
-    // Fecha a MenuScreen (push) e só então navega no WebView.
-    Navigator.of(context).pop();
-    _navigateToPath(path);
-  }
-
-  void _openMenu() {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => MenuScreen(
-          workspaceName: _workspaceName,
-          selectedPath: _currentPath,
-          onNavigate: _navigateDrawerItem,
-          onSignOut: () {
-            Navigator.of(context).pop();
-            _signOut();
-          },
-        ),
+  Future<void> _openMoreSheet() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: DomusColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
+      builder: (ctx) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 16, 20, 8),
+                child: Text(
+                  'Mais',
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w600,
+                    color: DomusColors.textPrimary,
+                  ),
+                ),
+              ),
+              ..._kMoreItems.map((item) {
+                final selected = _currentPath == item.path;
+                return ListTile(
+                  leading: Icon(
+                    item.icon,
+                    color: selected ? DomusColors.amber : DomusColors.textSecondary,
+                  ),
+                  title: Text(
+                    item.label,
+                    style: TextStyle(
+                      color: selected ? DomusColors.amber : DomusColors.textPrimary,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
+                    ),
+                  ),
+                  trailing: const Icon(
+                    Icons.chevron_right_rounded,
+                    color: DomusColors.textVeryMuted,
+                  ),
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    _navigateToPath(item.path);
+                  },
+                );
+              }),
+              const SizedBox(height: 8),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -350,6 +418,9 @@ class _ShellScreenState extends State<ShellScreen> {
 
   static String _titleForPath(String path) {
     const titles = {
+      '/chat': 'Cato',
+      '/calendar': 'Calendário',
+      '/settings': 'Configurações',
       '/graphs': 'Gráficos',
       '/transactions/income': 'Receitas',
       '/transactions/expense': 'Despesas',
@@ -389,7 +460,7 @@ class _ShellScreenState extends State<ShellScreen> {
               avatarPhotoUrls: _avatarPhotoUrls,
               showBalances: _showBalances,
               unreadCount: _unreadNotifications,
-              onMenuTap: _openMenu,
+              onMenuTap: _openMoreSheet,
               onWorkspaceTap: _openWorkspacePicker,
               onBalanceTap: _toggleBalances,
               onNotificationsTap: _openNotifications,
@@ -911,65 +982,67 @@ class _DomusBottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Pílula flutuante, destacada da borda — não uma barra encostada nas
+    // bordas da tela (era o visual anterior, mais "barra de ferramenta").
     return Opacity(
       opacity: offline ? 0.45 : 1.0,
-      child: Container(
-        decoration: const BoxDecoration(
-          color: DomusColors.surface,
-          border: Border(top: BorderSide(color: DomusColors.border)),
-        ),
-        padding: const EdgeInsets.fromLTRB(4, 8, 4, 10),
-        child: Row(
-          children: List.generate(_kTabs.length, (i) {
-            final tab = _kTabs[i];
-            final isSelected = i == selectedIndex;
-            return Expanded(
-              child: GestureDetector(
-                onTap: () => onTabTapped(i),
-                behavior: HitTestBehavior.opaque,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    // Pill indicadora (ativa = âmbar, inativa = transparente)
-                    Container(
-                      width: 56,
-                      height: 30,
-                      decoration: isSelected
-                          ? BoxDecoration(
-                              color: DomusColors.amberSubtle,
-                              borderRadius: BorderRadius.circular(15),
-                            )
-                          : null,
-                      child: Center(
-                        child: IconTheme(
-                          data: IconThemeData(
-                            color: isSelected
-                                ? DomusColors.amber
-                                : DomusColors.textMuted,
-                            size: 20,
-                          ),
-                          child: isSelected ? tab.selectedIcon : tab.icon,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
+        child: Container(
+          height: 64,
+          decoration: BoxDecoration(
+            color: DomusColors.surface,
+            borderRadius: BorderRadius.circular(22),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.38),
+                blurRadius: 26,
+                offset: const Offset(0, 10),
+              ),
+            ],
+          ),
+          child: Row(
+            children: List.generate(_kTabs.length, (i) {
+              final tab = _kTabs[i];
+              final isSelected = i == selectedIndex;
+              return Expanded(
+                child: GestureDetector(
+                  onTap: () => onTabTapped(i),
+                  behavior: HitTestBehavior.opaque,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconTheme(
+                        data: IconThemeData(
+                          color: isSelected
+                              ? DomusColors.amber
+                              : DomusColors.textMuted,
+                          size: 20,
+                        ),
+                        child: isSelected ? tab.selectedIcon : tab.icon,
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        tab.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: isSelected
+                              ? FontWeight.w600
+                              : FontWeight.normal,
+                          color: isSelected
+                              ? DomusColors.amber
+                              : DomusColors.textMuted,
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      tab.label,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: isSelected
-                            ? FontWeight.w600
-                            : FontWeight.normal,
-                        color: isSelected
-                            ? DomusColors.amber
-                            : DomusColors.textMuted,
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            );
-          }),
+              );
+            }),
+          ),
         ),
       ),
     );
