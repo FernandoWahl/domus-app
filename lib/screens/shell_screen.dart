@@ -14,10 +14,24 @@ import 'scanner_screen.dart';
 // ─── Definição das abas ───────────────────────────────────────────────────────
 //
 // Espelha PRIMARY_DESTINATIONS de src/navigation/sections.ts (raiz do repo) —
-// mesmos 5 destinos fixos que a sidebar/bottom-nav do web usam. Mudou lá,
-// muda aqui. As sub-abas de cada destino (ex: Extrato/Receitas/Despesas de
-// Lançamentos) não têm equivalente nativo — continuam só dentro da WebView,
-// trocadas pelo seletor do próprio título da página (SectionTitleMenu.vue).
+// mesmos 5 destinos fixos que a sidebar/bottom-nav do web usam, com as
+// mesmas sub-abas (`tabs` lá). Mudou lá, muda aqui.
+//
+// SectionTitleMenu.vue (o seletor de sub-aba do web) se desliga sozinho
+// quando embedded ("o app Android tem navegação própria" — PageBreadcrumb.vue)
+// — ou seja, dentro do app essas sub-abas (Extrato/Receitas/Despesas/
+// Transferências etc.) não aparecem em lugar nenhum a menos que a gente dê
+// um jeito nativo de trocar entre elas. É isso que _openTabSubmenu faz:
+// tocar de novo na aba já selecionada (e já na raiz dela) abre uma bottom
+// sheet com as sub-abas.
+
+class _SubTab {
+  const _SubTab({required this.label, required this.path, required this.icon});
+
+  final String label;
+  final String path;
+  final IconData icon;
+}
 
 class _NavTab {
   const _NavTab({
@@ -25,12 +39,15 @@ class _NavTab {
     required this.path,
     required this.icon,
     required this.selectedIcon,
+    this.subTabs = const [],
   });
 
   final String label;
   final String path;
   final Widget icon;
   final Widget selectedIcon;
+  // Primeiro item é sempre o próprio `path` (mesma convenção do sections.ts).
+  final List<_SubTab> subTabs;
 }
 
 const _kTabs = [
@@ -45,6 +62,28 @@ const _kTabs = [
     path: '/transactions/statement',
     icon: _NavMaterialIcon(Icons.receipt_long_outlined, selected: false),
     selectedIcon: _NavMaterialIcon(Icons.receipt_long_rounded, selected: true),
+    subTabs: [
+      _SubTab(
+        label: 'Extrato',
+        path: '/transactions/statement',
+        icon: Icons.description_outlined,
+      ),
+      _SubTab(
+        label: 'Receitas',
+        path: '/transactions/income',
+        icon: Icons.add_circle_outline_rounded,
+      ),
+      _SubTab(
+        label: 'Despesas',
+        path: '/transactions/expense',
+        icon: Icons.remove_circle_outline_rounded,
+      ),
+      _SubTab(
+        label: 'Transferências',
+        path: '/transactions/transfer',
+        icon: Icons.swap_horiz_rounded,
+      ),
+    ],
   ),
   _NavTab(
     label: 'Contas',
@@ -57,18 +96,80 @@ const _kTabs = [
       Icons.account_balance_wallet_rounded,
       selected: true,
     ),
+    subTabs: [
+      _SubTab(
+        label: 'Contas',
+        path: '/accounts',
+        icon: Icons.account_balance_outlined,
+      ),
+      _SubTab(
+        label: 'Cartões',
+        path: '/credit-cards',
+        icon: Icons.credit_card_outlined,
+      ),
+      _SubTab(
+        label: 'Parcelas',
+        path: '/credit-cards/installments',
+        icon: Icons.payments_outlined,
+      ),
+    ],
   ),
   _NavTab(
     label: 'Planejar',
     path: '/budgets',
     icon: _NavMaterialIcon(Icons.savings_outlined, selected: false),
     selectedIcon: _NavMaterialIcon(Icons.savings_rounded, selected: true),
+    subTabs: [
+      _SubTab(
+        label: 'Orçamentos',
+        path: '/budgets',
+        icon: Icons.pie_chart_outline_rounded,
+      ),
+      _SubTab(
+        label: 'Assinaturas',
+        path: '/subscriptions',
+        icon: Icons.autorenew_rounded,
+      ),
+      _SubTab(label: 'Objetivos', path: '/goals', icon: Icons.flag_outlined),
+      _SubTab(
+        label: 'A conferir',
+        path: '/transactions/bank-feed',
+        icon: Icons.fact_check_outlined,
+      ),
+      _SubTab(
+        label: 'A receber',
+        path: '/transactions/receivables',
+        icon: Icons.handshake_outlined,
+      ),
+      _SubTab(
+        label: 'A pagar',
+        path: '/transactions/payables',
+        icon: Icons.request_quote_outlined,
+      ),
+    ],
   ),
   _NavTab(
     label: 'Casa',
     path: '/inventory/items',
     icon: _NavMaterialIcon(Icons.kitchen_outlined, selected: false),
     selectedIcon: _NavMaterialIcon(Icons.kitchen_rounded, selected: true),
+    subTabs: [
+      _SubTab(
+        label: 'Estoque',
+        path: '/inventory/items',
+        icon: Icons.kitchen_outlined,
+      ),
+      _SubTab(
+        label: 'Compras',
+        path: '/shopping',
+        icon: Icons.shopping_cart_outlined,
+      ),
+      _SubTab(
+        label: 'Streaming',
+        path: '/streaming-codes',
+        icon: Icons.movie_outlined,
+      ),
+    ],
   ),
 ];
 
@@ -309,13 +410,88 @@ class _ShellScreenState extends State<ShellScreen> {
 
   void _onTabTapped(int index) {
     if (_offline) setState(() => _offline = false);
-    if (index == _selectedIndex && _currentPath == _kTabs[index].path) return;
+    final tab = _kTabs[index];
+    // Já tava nessa aba E na raiz dela: segundo toque abre a sub-aba (se
+    // tiver) em vez de não fazer nada. Já tava nessa aba mas numa SUB-aba
+    // (currentPath != tab.path) cai pro branch de baixo, que volta pra raiz
+    // — mesmo comportamento de "tocar na aba ativa leva pro topo dela".
+    if (index == _selectedIndex && _currentPath == tab.path) {
+      if (tab.subTabs.isNotEmpty) _openTabSubmenu(tab);
+      return;
+    }
     setState(() {
       _selectedIndex = index;
-      _pageTitle = _kTabs[index].label;
-      _currentPath = _kTabs[index].path;
+      _pageTitle = tab.label;
+      _currentPath = tab.path;
     });
     _navigateToTab(index);
+  }
+
+  // Sub-abas de uma aba (Extrato/Receitas/Despesas/Transferências de
+  // Lançamentos, por exemplo) — SectionTitleMenu.vue se desliga sozinho
+  // quando embedded, então é isso ou elas ficam inacessíveis no app nativo.
+  Future<void> _openTabSubmenu(_NavTab tab) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: DomusColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+                child: Text(
+                  tab.label,
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w600,
+                    color: DomusColors.textPrimary,
+                  ),
+                ),
+              ),
+              ...tab.subTabs.map((sub) {
+                final selected = _currentPath == sub.path;
+                return ListTile(
+                  leading: Icon(
+                    sub.icon,
+                    color: selected
+                        ? DomusColors.amber
+                        : DomusColors.textSecondary,
+                  ),
+                  title: Text(
+                    sub.label,
+                    style: TextStyle(
+                      color: selected
+                          ? DomusColors.amber
+                          : DomusColors.textPrimary,
+                      fontWeight: selected
+                          ? FontWeight.w600
+                          : FontWeight.normal,
+                    ),
+                  ),
+                  trailing: selected
+                      ? const Icon(
+                          Icons.check_rounded,
+                          color: DomusColors.amber,
+                        )
+                      : null,
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    _navigateToPath(sub.path);
+                  },
+                );
+              }),
+              const SizedBox(height: 8),
+            ],
+          ),
+        );
+      },
+    );
   }
 
   Future<void> _navigateToTab(int index) async {
@@ -404,10 +580,16 @@ class _ShellScreenState extends State<ShellScreen> {
       _onTabTapped(tabIdx);
       return;
     }
+    // Sub-aba de alguma das 5 abas fixas (ex: /transactions/income é
+    // sub-aba de Lançamentos) — mantém aquela aba acesa na bottom nav em
+    // vez de apagar a seleção.
+    final ownerIdx = _kTabs.indexWhere(
+      (t) => t.subTabs.any((s) => s.path == path),
+    );
     setState(() {
       _currentPath = path;
       _pageTitle = _titleForPath(path);
-      _selectedIndex = -1;
+      _selectedIndex = ownerIdx;
     });
     SessionBridge.injectSession(widget.controller).then((_) async {
       if (_currentWorkspace != null) {
@@ -437,6 +619,13 @@ class _ShellScreenState extends State<ShellScreen> {
       '/goals': 'Objetivos',
       '/inventory/items': 'Estoque',
       '/inventory/catalogs': 'Cadastros',
+      '/credit-cards': 'Cartões',
+      '/credit-cards/installments': 'Parcelas',
+      '/transactions/bank-feed': 'A conferir',
+      '/transactions/receivables': 'A receber',
+      '/transactions/payables': 'A pagar',
+      '/shopping': 'Compras',
+      '/streaming-codes': 'Streaming',
       '/categories': 'Categorias',
       '/tags': 'Tags',
       '/settings/institutions': 'Instituições',
