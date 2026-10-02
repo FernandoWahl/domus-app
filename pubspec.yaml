@@ -43,6 +43,9 @@ dependencies:
   image_picker: ^1.1.2
   mobile_scanner: ^6.0.10
   crypto: ^3.0.6
+  # Já vinha transitivo via supabase_flutter (login OAuth) — declarado direto
+  # agora que o Cato nativo usa pra abrir links das respostas da IA.
+  url_launcher: ^6.3.2
 
 dev_dependencies:
   flutter_test:

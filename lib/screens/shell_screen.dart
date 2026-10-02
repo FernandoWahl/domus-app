@@ -9,6 +9,7 @@ import '../services/header_service.dart';
 import '../services/session_bridge.dart';
 import '../services/supabase_service.dart';
 import '../theme/domus_theme.dart';
+import 'cato_panel.dart';
 import 'scanner_screen.dart';
 
 // ─── Definição das abas ───────────────────────────────────────────────────────
@@ -439,7 +440,8 @@ class _ShellScreenState extends State<ShellScreen> {
       _pageTitle = tab.label;
       _currentPath = tab.path;
     });
-    _navigateToTab(index);
+    // Cato é tela nativa agora (CatoPanel) — não carrega a WebView à toa.
+    if (tab.path != '/chat') _navigateToTab(index);
   }
 
   // Sub-abas de uma aba (Extrato/Receitas/Despesas/Transferências de
@@ -688,9 +690,13 @@ class _ShellScreenState extends State<ShellScreen> {
               child: Stack(
                 children: [
                   Positioned.fill(
-                    child: _offline
-                        ? _OfflineView(onRetry: _retry)
-                        : WebViewWidget(controller: widget.controller),
+                    child: _currentPath == '/chat'
+                        ? CatoPanel(
+                            workspaceId: _currentWorkspace?['id'] as String?,
+                          )
+                        : (_offline
+                              ? _OfflineView(onRetry: _retry)
+                              : WebViewWidget(controller: widget.controller)),
                   ),
                   Positioned(
                     left: 14,
