@@ -281,14 +281,8 @@ class _ShellScreenState extends State<ShellScreen> {
           if (mounted) setState(() => _offline = true);
         },
         onPageFinished: (_) {
-          // Página recarregada por inteiro: qualquer modal web que estava
-          // aberto morreu junto, então o aviso de "overlay aberto" zera.
-          if (mounted) {
-            setState(() {
-              _offline = false;
-              _webOverlayOpen = false;
-            });
-          }
+          if (mounted) setState(() => _offline = false);
+          _syncWebOverlayState();
         },
       ),
     );
@@ -302,6 +296,24 @@ class _ShellScreenState extends State<ShellScreen> {
           _handleNativeBridgeMessage(message.message),
     );
     _bootstrapHeader();
+  }
+
+  /// No Android o onPageFinished também dispara em history.pushState (cada
+  /// modal web abre uma entrada de histórico), então não dá pra zerar o aviso
+  /// de overlay às cegas. Pergunta à página: após recarga completa a flag não
+  /// existe (false); com modal aberto ela é true.
+  Future<void> _syncWebOverlayState() async {
+    try {
+      final result = await widget.controller.runJavaScriptReturningResult(
+        'window.__domusOverlayOpen === true',
+      );
+      final open = result.toString() == 'true';
+      if (mounted && open != _webOverlayOpen) {
+        setState(() => _webOverlayOpen = open);
+      }
+    } catch (_) {
+      // página sem JS pronto — mantém o estado atual
+    }
   }
 
   void _handleNativeBridgeMessage(String raw) {
