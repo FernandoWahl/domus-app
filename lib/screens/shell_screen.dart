@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../config/app_config.dart';
@@ -252,6 +253,10 @@ class ShellScreen extends StatefulWidget {
 class _ShellScreenState extends State<ShellScreen> {
   int _selectedIndex = 0;
   bool _offline = false;
+  // Modal/sheet web aberto na WebView (aviso via canal DomusNative). Enquanto
+  // true, header e bottom nav somem pra o modal ocupar a tela toda — senão a
+  // pílula flutuante cobria o rodapé (Salvar/Fechar) dele.
+  bool _webOverlayOpen = false;
   String _pageTitle = 'Resumo';
   // Path carregado no WebView — pode ser aba do bottom nav ou item do drawer
   // (ex: /settings/members). Usado pra marcar o item ativo no menu.
@@ -276,7 +281,14 @@ class _ShellScreenState extends State<ShellScreen> {
           if (mounted) setState(() => _offline = true);
         },
         onPageFinished: (_) {
-          if (mounted) setState(() => _offline = false);
+          // Página recarregada por inteiro: qualquer modal web que estava
+          // aberto morreu junto, então o aviso de "overlay aberto" zera.
+          if (mounted) {
+            setState(() {
+              _offline = false;
+              _webOverlayOpen = false;
+            });
+          }
         },
       ),
     );
@@ -295,7 +307,15 @@ class _ShellScreenState extends State<ShellScreen> {
   void _handleNativeBridgeMessage(String raw) {
     try {
       final data = jsonDecode(raw) as Map<String, dynamic>;
-      if (data['action'] == 'openScanner') _openScanner();
+      switch (data['action']) {
+        case 'openScanner':
+          _openScanner();
+        case 'overlay':
+          final open = data['open'] == true;
+          if (mounted && open != _webOverlayOpen) {
+            setState(() => _webOverlayOpen = open);
+          }
+      }
     } catch (_) {
       // mensagem malformada — ignora
     }
@@ -657,27 +677,53 @@ class _ShellScreenState extends State<ShellScreen> {
     return titles[path] ?? path.split('/').where((s) => s.isNotEmpty).last;
   }
 
+  /// Botão/gesto voltar do sistema: com modal web aberto, fecha o modal
+  /// (history.back() — o BaseModal escuta o popstate). Fora de aba inicial,
+  /// volta pra primeira aba; na primeira, deixa o app sair.
+  void _handleSystemBack(bool didPop, Object? result) {
+    if (didPop) return;
+    if (_webOverlayOpen) {
+      widget.controller.runJavaScript('history.back();');
+      return;
+    }
+    if (_selectedIndex != 0) {
+      _onTabTapped(0);
+      return;
+    }
+    SystemNavigator.pop();
+  }
+
   @override
   Widget build(BuildContext context) {
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: _handleSystemBack,
+      child: _buildScaffold(context),
+    );
+  }
+
+  Widget _buildScaffold(BuildContext context) {
     return Scaffold(
       backgroundColor: DomusColors.background,
       body: SafeArea(
         child: Column(
           children: [
             // ─ Header nativo (tela 6) ──────────────────────────────────────
-            _DomusHeader(
-              pageTitle: _pageTitle,
-              workspaceName: _workspaceName,
-              avatarInitials: _avatarInitials,
-              avatarPhotoUrls: _avatarPhotoUrls,
-              showBalances: _showBalances,
-              unreadCount: _unreadNotifications,
-              onMenuTap: _openMoreSheet,
-              onWorkspaceTap: _openWorkspacePicker,
-              onBalanceTap: _toggleBalances,
-              onNotificationsTap: _openNotifications,
-              onAvatarTap: _openAvatarMenu,
-            ),
+            // Some com modal web aberto (o modal tem o próprio topo com voltar).
+            if (!_webOverlayOpen)
+              _DomusHeader(
+                pageTitle: _pageTitle,
+                workspaceName: _workspaceName,
+                avatarInitials: _avatarInitials,
+                avatarPhotoUrls: _avatarPhotoUrls,
+                showBalances: _showBalances,
+                unreadCount: _unreadNotifications,
+                onMenuTap: _openMoreSheet,
+                onWorkspaceTap: _openWorkspacePicker,
+                onBalanceTap: _toggleBalances,
+                onNotificationsTap: _openNotifications,
+                onAvatarTap: _openAvatarMenu,
+              ),
 
             // ─ WebView (ou offline) com a bottom nav flutuando por cima,
             // não numa linha própria abaixo — a WebView ocupa a tela toda
@@ -698,16 +744,17 @@ class _ShellScreenState extends State<ShellScreen> {
                               ? _OfflineView(onRetry: _retry)
                               : WebViewWidget(controller: widget.controller)),
                   ),
-                  Positioned(
-                    left: 14,
-                    right: 14,
-                    bottom: 14,
-                    child: _DomusBottomNav(
-                      selectedIndex: _selectedIndex,
-                      onTabTapped: _onTabTapped,
-                      offline: _offline,
+                  if (!_webOverlayOpen)
+                    Positioned(
+                      left: 14,
+                      right: 14,
+                      bottom: 14,
+                      child: _DomusBottomNav(
+                        selectedIndex: _selectedIndex,
+                        onTabTapped: _onTabTapped,
+                        offline: _offline,
+                      ),
                     ),
-                  ),
                 ],
               ),
             ),
