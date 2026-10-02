@@ -1003,11 +1003,13 @@ class _MessageBubble extends StatelessWidget {
                     message.localAttachmentPath != null)
                   Padding(
                     padding: EdgeInsets.only(
-                      bottom: message.content.isEmpty ? 0 : 6,
+                      bottom: message.content.trim().isEmpty ? 0 : 6,
                     ),
                     child: _AttachmentView(message: message),
                   ),
-                if (message.content.isNotEmpty || message.attachmentUrl == null)
+                // Sem texto não há bolha (resposta só com ação pendente ou só anexo):
+                // antes sobrava uma bolha vazia, que lia como espaço em branco.
+                if (message.content.trim().isNotEmpty)
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 14,
@@ -1294,7 +1296,14 @@ class _MarkdownLiteTextState extends State<_MarkdownLiteText> {
     _recognizers.clear();
 
     final base = TextStyle(color: widget.color, fontSize: 14.5, height: 1.35);
-    final lines = widget.text.split('\n');
+    // O modelo costuma abrir/fechar a resposta com linhas em branco e deixar
+    // blocos de 3+ quebras; o web (marked) descarta isso, aqui cada '\n' vira
+    // espaço de verdade. Normaliza: tira bordas e limita a uma linha em branco.
+    final lines = widget.text
+        .replaceAll('\r\n', '\n')
+        .trim()
+        .replaceAll(RegExp(r'\n{3,}'), '\n\n')
+        .split('\n');
     return RichText(
       text: TextSpan(
         children: [
