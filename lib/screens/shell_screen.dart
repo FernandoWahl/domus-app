@@ -751,6 +751,8 @@ class _ShellScreenState extends State<ShellScreen> {
                     child: _currentPath == '/chat'
                         ? CatoPanel(
                             workspaceId: _currentWorkspace?['id'] as String?,
+                            onOpenAiSettings: () =>
+                                _navigateToPath('/settings/openrouter'),
                           )
                         : (_offline
                               ? _OfflineView(onRetry: _retry)

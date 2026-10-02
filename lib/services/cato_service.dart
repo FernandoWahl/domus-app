@@ -1,3 +1,6 @@
+import 'dart:io';
+import 'dart:math';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'supabase_service.dart';
@@ -99,6 +102,9 @@ class CatoMessage {
     required this.content,
     required this.isUser,
     this.pendingAction,
+    this.attachmentUrl,
+    this.attachmentName,
+    this.localAttachmentPath,
   });
 
   factory CatoMessage.fromHistoryJson(Map<String, dynamic> json) => CatoMessage(
@@ -110,12 +116,73 @@ class CatoMessage {
             json['pending_action'] as Map<String, dynamic>,
           )
         : null,
+    attachmentUrl: json['attachment_url'] as String?,
+    attachmentName: json['attachment_name'] as String?,
   );
 
   final String id;
   final String content;
   final bool isUser;
   CatoPendingAction? pendingAction;
+
+  /// Caminho do anexo no bucket privado `chat-attachments`.
+  final String? attachmentUrl;
+  final String? attachmentName;
+
+  /// Arquivo local recém-escolhido: mostra a miniatura na hora, sem esperar a
+  /// URL assinada. Só existe nas mensagens enviadas nesta sessão.
+  final String? localAttachmentPath;
+}
+
+/// Item da lista de conversas (chat_conversations) — mesmo recorte que o web
+/// usa pro histórico: id, título e última atividade.
+class CatoConversation {
+  const CatoConversation({
+    required this.id,
+    required this.title,
+    required this.updatedAt,
+  });
+
+  factory CatoConversation.fromJson(Map<String, dynamic> json) =>
+      CatoConversation(
+        id: json['id'] as String,
+        title: json['title'] as String?,
+        updatedAt:
+            DateTime.tryParse(json['updated_at'] as String? ?? '')?.toLocal() ??
+            DateTime.now(),
+      );
+
+  final String id;
+  final String? title;
+  final DateTime updatedAt;
+}
+
+/// Comando fixo do Cato (os mesmos do Telegram, sem IA) — catálogo vindo da
+/// function chat (action 'list_commands'), fonte única entre os canais.
+class CatoCommand {
+  const CatoCommand({
+    required this.command,
+    required this.emoji,
+    required this.description,
+    required this.usage,
+    required this.requiresArgs,
+  });
+
+  factory CatoCommand.fromJson(Map<String, dynamic> json) => CatoCommand(
+    command: json['command'] as String,
+    emoji: json['emoji'] as String? ?? '',
+    description: json['description'] as String? ?? '',
+    usage: json['usage'] as String?,
+    requiresArgs: json['requiresArgs'] as bool? ?? false,
+  );
+
+  final String command;
+  final String emoji;
+  final String description;
+
+  /// Placeholder dos argumentos (ex: "[cartão]"); null = não recebe.
+  final String? usage;
+  final bool requiresArgs;
 }
 
 class CatoSendResult {
@@ -194,6 +261,8 @@ class CatoService {
     required String workspaceId,
     String? conversationId,
     required String message,
+    String? attachmentUrl,
+    String? attachmentName,
   }) async {
     try {
       final res = await _client.invoke(
@@ -202,6 +271,8 @@ class CatoService {
           'message': message,
           'workspaceId': workspaceId,
           'conversationId': conversationId,
+          'attachmentUrl': attachmentUrl,
+          'attachmentName': attachmentName,
         },
       );
       final data = res.data as Map;
@@ -237,6 +308,165 @@ class CatoService {
         },
       );
       return (res.data as Map)['response'] as String? ?? 'Feito.';
+    } catch (e) {
+      throw _toException(e);
+    }
+  }
+
+  /// Lista as conversas da casa, mais recentes primeiro (mesma query do web).
+  static Future<List<CatoConversation>> listConversations(
+    String workspaceId,
+  ) async {
+    try {
+      final rows = await SupabaseService.client
+          .from('chat_conversations')
+          .select('id, title, updated_at')
+          .eq('workspace_id', workspaceId)
+          .order('updated_at', ascending: false)
+          .limit(50);
+      return (rows as List)
+          .map((r) => CatoConversation.fromJson(r as Map<String, dynamic>))
+          .toList();
+    } catch (e) {
+      throw _toException(e);
+    }
+  }
+
+  /// Apaga uma conversa. Remove antes os anexos do storage: o delete em
+  /// cascade só limpa as linhas de chat_messages, não o objeto no bucket.
+  static Future<void> deleteConversation(String conversationId) async {
+    try {
+      await _removeAttachments(
+        SupabaseService.client
+            .from('chat_messages')
+            .select('attachment_url')
+            .eq('conversation_id', conversationId)
+            .not('attachment_url', 'is', null),
+      );
+      await SupabaseService.client
+          .from('chat_conversations')
+          .delete()
+          .eq('id', conversationId);
+    } catch (e) {
+      throw _toException(e);
+    }
+  }
+
+  /// Apaga todas as conversas da casa (e os anexos delas).
+  static Future<void> deleteAllConversations(String workspaceId) async {
+    try {
+      final ids = (await listConversations(workspaceId)).map((c) => c.id);
+      if (ids.isEmpty) return;
+      await _removeAttachments(
+        SupabaseService.client
+            .from('chat_messages')
+            .select('attachment_url')
+            .inFilter('conversation_id', ids.toList())
+            .not('attachment_url', 'is', null),
+      );
+      await SupabaseService.client
+          .from('chat_conversations')
+          .delete()
+          .eq('workspace_id', workspaceId);
+    } catch (e) {
+      throw _toException(e);
+    }
+  }
+
+  static Future<void> _removeAttachments(
+    PostgrestFilterBuilder<List<Map<String, dynamic>>> query,
+  ) async {
+    final rows = await query;
+    final paths = rows
+        .map((r) => r['attachment_url'] as String?)
+        .whereType<String>()
+        .where((p) => p.isNotEmpty)
+        .toList();
+    if (paths.isNotEmpty) {
+      await SupabaseService.client.storage
+          .from('chat-attachments')
+          .remove(paths);
+    }
+  }
+
+  /// A casa tem IA disponível (OpenRouter com chave, ou 9Router conectado e
+  /// escolhido)? Mesma regra do workspace store do web: sem isso o Cato nem
+  /// mostra o chat. `null` = não deu pra checar (rede) — não bloqueia o chat.
+  static Future<bool?> hasAiProvider(String workspaceId) async {
+    try {
+      final res = await _client.invoke(
+        'ai-provider-settings',
+        body: {'action': 'status', 'workspaceId': workspaceId},
+      );
+      final data = res.data as Map?;
+      final openrouter = (data?['openrouter'] as Map?)?['configured'] == true;
+      final router =
+          data?['provider'] == '9router' &&
+          (data?['router'] as Map?)?['configured'] == true;
+      return openrouter || router;
+    } catch (_) {
+      // Function nova indisponível: cai na checagem antiga, só OpenRouter.
+    }
+    try {
+      final res = await _client.invoke(
+        'openrouter-credentials',
+        body: {'action': 'status', 'workspaceId': workspaceId},
+      );
+      return (res.data as Map?)?['configured'] == true;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Limite do web (Chat.vue): 10MB por anexo.
+  static const maxAttachmentBytes = 10 * 1024 * 1024;
+
+  /// Tipos de imagem que o servidor entende (ele deduz o mime pela extensão).
+  static const imageExtensions = ['jpg', 'jpeg', 'png', 'webp'];
+
+  /// Sobe a imagem pro bucket privado `chat-attachments` no mesmo formato de
+  /// caminho do web (`<workspace>/<id>-<nome>`) e devolve o caminho, que vai
+  /// no `attachmentUrl` da mensagem.
+  static Future<String> uploadAttachment({
+    required String workspaceId,
+    required File file,
+    required String name,
+  }) async {
+    try {
+      final id =
+          '${DateTime.now().microsecondsSinceEpoch}-${Random.secure().nextInt(1 << 32).toRadixString(16)}';
+      final path = '$workspaceId/$id-$name';
+      await SupabaseService.client.storage
+          .from('chat-attachments')
+          .upload(path, file);
+      return path;
+    } catch (e) {
+      throw _toException(e);
+    }
+  }
+
+  /// URL assinada (1h) pra exibir um anexo do bucket privado.
+  static Future<String?> signedAttachmentUrl(String path) async {
+    try {
+      return await SupabaseService.client.storage
+          .from('chat-attachments')
+          .createSignedUrl(path, 3600);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Catálogo dos comandos fixos (mesmos do Telegram).
+  static Future<List<CatoCommand>> listCommands(String workspaceId) async {
+    try {
+      final res = await _client.invoke(
+        'chat',
+        body: {'action': 'list_commands', 'workspaceId': workspaceId},
+      );
+      final list = (res.data as Map?)?['commands'] as List? ?? const [];
+      return list
+          .map((c) => CatoCommand.fromJson(c as Map<String, dynamic>))
+          .toList();
     } catch (e) {
       throw _toException(e);
     }
