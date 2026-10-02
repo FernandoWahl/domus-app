@@ -503,39 +503,44 @@ class _CatoPanelState extends State<CatoPanel> {
             file: _pending!,
             onRemove: _sending ? null : () => setState(() => _pending = null),
           ),
+        // Campo em pílula única: comandos e anexo dentro, à esquerda; enviar à
+        // direita (mesmo desenho do campo do web).
         Padding(
           padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              IconButton(
-                tooltip: 'Comandos',
-                onPressed: _sending ? null : _openCommands,
-                icon: const Text(
-                  '/',
-                  style: TextStyle(
+          child: Container(
+            constraints: const BoxConstraints(maxHeight: 140),
+            padding: const EdgeInsets.fromLTRB(4, 4, 4, 4),
+            decoration: BoxDecoration(
+              color: DomusColors.surface,
+              borderRadius: BorderRadius.circular(26),
+              border: Border.all(color: DomusColors.border),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                _FieldIconButton(
+                  tooltip: 'Comandos',
+                  onTap: _sending ? null : _openCommands,
+                  child: const Text(
+                    '/',
+                    style: TextStyle(
+                      color: DomusColors.textSecondary,
+                      fontSize: 22,
+                      fontWeight: FontWeight.w500,
+                      height: 1,
+                    ),
+                  ),
+                ),
+                _FieldIconButton(
+                  tooltip: 'Anexar imagem',
+                  onTap: _sending ? null : _pickAttachment,
+                  child: const Icon(
+                    Icons.attach_file,
+                    size: 22,
                     color: DomusColors.textSecondary,
-                    fontSize: 22,
-                    fontWeight: FontWeight.w600,
                   ),
                 ),
-              ),
-              IconButton(
-                tooltip: 'Anexar imagem',
-                onPressed: _sending ? null : _pickAttachment,
-                icon: const Icon(
-                  Icons.attach_file,
-                  color: DomusColors.textSecondary,
-                ),
-              ),
-              Expanded(
-                child: Container(
-                  constraints: const BoxConstraints(maxHeight: 120),
-                  decoration: BoxDecoration(
-                    color: DomusColors.surface,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: DomusColors.border),
-                  ),
+                Expanded(
                   child: TextField(
                     controller: _inputController,
                     focusNode: _focusNode,
@@ -543,53 +548,104 @@ class _CatoPanelState extends State<CatoPanel> {
                     maxLines: 5,
                     textInputAction: TextInputAction.send,
                     onSubmitted: (_) => _send(),
+                    // Altura de linha fixa (14.5 * 1.3 ≈ 18.9) + padding vertical
+                    // 10.5 = 40dp numa linha: mesma altura dos botões da pílula,
+                    // então texto e ícones ficam centralizados entre si.
                     style: const TextStyle(
                       color: DomusColors.textPrimary,
                       fontSize: 14.5,
+                      height: 1.3,
                     ),
+                    strutStyle: const StrutStyle(
+                      fontSize: 14.5,
+                      height: 1.3,
+                      forceStrutHeight: true,
+                    ),
+                    // O tema do app define enabledBorder/focusedBorder, que valem
+                    // mais que `border` — sem zerar todos, o campo desenha uma
+                    // segunda caixa dentro da pílula.
                     decoration: const InputDecoration(
                       hintText: 'Pergunte ao Cato...',
-                      hintStyle: TextStyle(color: DomusColors.textMuted),
+                      hintStyle: TextStyle(
+                        color: DomusColors.textMuted,
+                        fontSize: 14.5,
+                        height: 1.3,
+                      ),
+                      filled: false,
                       border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      disabledBorder: InputBorder.none,
+                      errorBorder: InputBorder.none,
+                      focusedErrorBorder: InputBorder.none,
+                      isCollapsed: true,
                       contentPadding: EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 11,
+                        horizontal: 6,
+                        vertical: 10.5,
                       ),
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              GestureDetector(
-                onTap: _sending ? null : _send,
-                child: Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: _sending ? DomusColors.border : DomusColors.amber,
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: _sending
-                      ? const Padding(
-                          padding: EdgeInsets.all(12),
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: DomusColors.textMuted,
+                const SizedBox(width: 4),
+                GestureDetector(
+                  onTap: _sending ? null : _send,
+                  child: Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: _sending ? DomusColors.border : DomusColors.amber,
+                      shape: BoxShape.circle,
+                    ),
+                    child: _sending
+                        ? const Padding(
+                            padding: EdgeInsets.all(11),
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: DomusColors.textMuted,
+                            ),
+                          )
+                        : const Icon(
+                            Icons.arrow_upward_rounded,
+                            color: DomusColors.background,
                           ),
-                        )
-                      : const Icon(
-                          Icons.arrow_upward_rounded,
-                          color: DomusColors.background,
-                        ),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
         // Reserva o espaço da pílula flutuante (ver shell_screen.dart) —
         // sem isso o campo de texto fica embaixo dela.
         const SizedBox(height: 86),
       ],
+    );
+  }
+}
+
+/// Botão de ícone embutido na pílula do campo de texto (40x40, sem fundo).
+class _FieldIconButton extends StatelessWidget {
+  const _FieldIconButton({
+    required this.tooltip,
+    required this.onTap,
+    required this.child,
+  });
+
+  final String tooltip;
+  final VoidCallback? onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: InkResponse(
+        onTap: onTap,
+        radius: 22,
+        child: Opacity(
+          opacity: onTap == null ? 0.4 : 1,
+          child: SizedBox(width: 40, height: 40, child: Center(child: child)),
+        ),
+      ),
     );
   }
 }
