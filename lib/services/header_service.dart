@@ -56,25 +56,29 @@ class HeaderService {
     return list;
   }
 
-  /// Contagem de não-lidas (não dismissed) pro badge — espelha a lógica
-  /// resumida do `useUserNotifications` (sem filtrar por settings desligadas,
-  /// o suficiente pro badge do header).
-  static Future<int> unreadNotificationCount(String workspaceId) async {
-    final uid = _userId;
-    if (uid == null) return 0;
-    final rows = await _client
-        .from('notifications')
-        .select('id, notification_reads(read_at, dismissed_at, user_id)')
-        .eq('workspace_id', workspaceId)
-        .order('created_at', ascending: false)
-        .limit(50);
+  /// Tipos que não entram no sino por padrão (mesma regra do web:
+  /// `DEFAULT_OFF_TYPES` em supabase/functions/_shared/notification-recipients.ts).
+  static const defaultOffTypes = {'goal_deadline'};
+
+  /// Conta as não-lidas do usuário: ignora as dispensadas e as de tipos
+  /// desligados nas configurações (`overrides`: tipo -> enabled; sem linha vale
+  /// o padrão do tipo) — o sino do web esconde as duas coisas, então o badge
+  /// precisa concordar com ele.
+  static int countUnread(
+    List<dynamic> rows,
+    String uid,
+    Map<String, bool> overrides,
+  ) {
     var unread = 0;
-    for (final row in (rows as List)) {
+    for (final row in rows) {
+      final type = row['type'] as String?;
+      final enabled = overrides[type] ?? !defaultOffTypes.contains(type);
+      if (!enabled) continue;
       final reads = (row['notification_reads'] as List?) ?? const [];
-      Map<String, dynamic>? mine;
+      Map? mine;
       for (final r in reads) {
         if (r is Map && r['user_id'] == uid) {
-          mine = Map<String, dynamic>.from(r);
+          mine = r;
           break;
         }
       }
@@ -82,6 +86,28 @@ class HeaderService {
       if (mine?['read_at'] == null) unread++;
     }
     return unread;
+  }
+
+  /// Contagem de não-lidas pro badge do header.
+  static Future<int> unreadNotificationCount(String workspaceId) async {
+    final uid = _userId;
+    if (uid == null) return 0;
+    final rows = await _client
+        .from('notifications')
+        .select('id, type, notification_reads(read_at, dismissed_at, user_id)')
+        .eq('workspace_id', workspaceId)
+        .order('created_at', ascending: false)
+        .limit(50);
+    final settings = await _client
+        .from('notification_settings')
+        .select('type, enabled')
+        .eq('workspace_id', workspaceId)
+        .eq('user_id', uid);
+    final overrides = <String, bool>{
+      for (final row in (settings as List))
+        row['type'] as String: row['enabled'] == true,
+    };
+    return countUnread(rows as List, uid, overrides);
   }
 
   /// Resolve o workspace ativo a partir do JSON do localStorage do WebView

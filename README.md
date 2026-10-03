@@ -153,3 +153,39 @@ Qualquer rota do app web funciona, incluindo as que abrem modal
   `AuthScreen`.
 - Ícone e splash screen ainda são o padrão do `flutter create` — trocar
   antes de qualquer publicação (label do app já é "Domus").
+
+## Notificações do celular → A conferir
+
+O app lê as notificações do aparelho (`BankNotificationListener`, um
+`NotificationListenerService`) e manda para a edge function
+`bank-notification-intake` só o texto das que trazem valor em R$ (compras, Pix,
+boletos). O servidor interpreta (regras + IA de reserva) e grava como pendência
+em Lançamentos › A conferir › "Notificações do celular", com a hora em que a
+notificação chegou. Nada vira lançamento sozinho.
+
+- **Ligar:** menu do avatar › "Ler notificações do celular". O app cria um token
+  de aparelho (só o hash vai para `ingest_devices`) e abre a tela do Android para
+  liberar o acesso às notificações.
+- **Android 13+ com APK fora da Play:** se o Android não deixar liberar o acesso,
+  abra Informações do app › menu ⋮ › "Permitir configurações restritas".
+- **Economia de bateria:** em Xiaomi, Samsung etc. desligue a otimização de bateria
+  para o Domus, senão o sistema encerra o serviço e as notificações param de chegar.
+- **Fila offline:** o que não puder ser enviado fica no aparelho (até 200) e é
+  reenviado quando o app abre ou o serviço reconecta.
+- **Privacidade:** apps podem ser ignorados na própria tela; o texto cru é apagado
+  90 dias depois da decisão; sair da conta ou desligar revoga o token.
+
+## Distribuição (Firebase App Distribution)
+
+Os APKs de debug não ficam mais nas Releases do GitHub: vão pelo Firebase App
+Distribution (projeto `domus-8527f`, grupo `testers`). Os testadores recebem
+e-mail e instalam pelo app "App Tester" ou pelo link do e-mail.
+
+```bash
+mobile/tools/distribute.sh "o que mudou"   # compila (arm64) e distribui
+```
+
+- Suba a `version:` do `pubspec.yaml` antes — o App Distribution mostra
+  `versionName (versionCode)` do APK.
+- Precisa de `firebase login` e do App Distribution ativo no console.
+- Novo testador: `firebase appdistribution:testers:add --project domus-8527f --group-alias testers email@exemplo.com`.

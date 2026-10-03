@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
@@ -7,6 +8,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import '../config/app_config.dart';
 import '../services/app_lock_service.dart';
+import '../services/bank_notification_service.dart';
 import '../services/header_service.dart';
 import '../services/push_service.dart';
 import '../services/session_bridge.dart';
@@ -252,7 +254,8 @@ class ShellScreen extends StatefulWidget {
   State<ShellScreen> createState() => _ShellScreenState();
 }
 
-class _ShellScreenState extends State<ShellScreen> {
+class _ShellScreenState extends State<ShellScreen>
+    with WidgetsBindingObserver {
   int _selectedIndex = 0;
   bool _offline = false;
   // Modal/sheet web aberto na WebView (aviso via canal DomusNative). Enquanto
@@ -285,6 +288,9 @@ class _ShellScreenState extends State<ShellScreen> {
         onPageFinished: (_) {
           if (mounted) setState(() => _offline = false);
           _syncWebOverlayState();
+          // Ler/dispensar notificação acontece dentro da WebView: ao mudar de
+          // tela, recontar o badge do header.
+          _refreshUnread();
         },
       ),
     );
@@ -300,11 +306,45 @@ class _ShellScreenState extends State<ShellScreen> {
     _bootstrapHeader();
     // Toque numa notificação push (app aberto, em segundo plano ou fechado).
     PushService.pendingPath.addListener(_openPendingPushPath);
+    PushService.foregroundTick.addListener(_refreshUnread);
+    WidgetsBinding.instance.addObserver(this);
+    _unreadTimer = Timer.periodic(
+      const Duration(seconds: 60),
+      (_) => _refreshUnread(),
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) => _openPendingPushPath());
+  }
+
+  Timer? _unreadTimer;
+
+  /// Recalcula o badge de não-lidas do header (o valor inicial só é lido no
+  /// boot e ao trocar de espaço; sem isso ele fica velho depois de ler/limpar).
+  Future<void> _refreshUnread() async {
+    final wsId = _currentWorkspace?['id'] as String?;
+    if (wsId == null || !mounted) return;
+    try {
+      final unread = await HeaderService.unreadNotificationCount(wsId);
+      if (mounted && unread != _unreadNotifications) {
+        setState(() => _unreadNotifications = unread);
+      }
+    } catch (_) {
+      // Badge é conforto: sem rede, mantém o valor atual.
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _refreshUnread();
+      BankNotificationService.onResume();
+    }
   }
 
   @override
   void dispose() {
+    _unreadTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    PushService.foregroundTick.removeListener(_refreshUnread);
     PushService.pendingPath.removeListener(_openPendingPushPath);
     super.dispose();
   }
@@ -821,11 +861,68 @@ class _ShellScreenState extends State<ShellScreen> {
     await AppLockService.setEnabled(enable);
   }
 
+  Future<void> _toggleBankNotifications(bool enable) async {
+    if (!enable) {
+      await BankNotificationService.disable();
+      return;
+    }
+    final workspaceId = _currentWorkspace?['id'] as String?;
+    if (workspaceId == null) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: DomusColors.surface,
+        title: const Text(
+          'Ler notificações do celular',
+          style: TextStyle(color: DomusColors.textPrimary),
+        ),
+        content: const Text(
+          'O Domus vai ler as notificações deste aparelho. Só as que trazem um valor em R\$ '
+          '(compras, Pix, boletos) são enviadas ao seu espaço e viram lançamentos pendentes '
+          'em "A conferir" — nada é lançado sozinho. O texto dessas notificações passa pelo '
+          'servidor (e pela IA, se não for reconhecido) e é apagado 90 dias depois de você '
+          'decidir. Você pode ignorar apps e desligar quando quiser.',
+          style: TextStyle(color: DomusColors.textSecondary),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Ativar'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      final status = await BankNotificationService.enable(workspaceId);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            status.accessGranted
+                ? 'Leitura de notificações ligada.'
+                : 'Libere o acesso às notificações para o Domus na tela que abriu e volte ao app.',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Não foi possível ligar a leitura: $e')),
+      );
+    }
+  }
+
   Future<void> _signOut() async {
     // Sem sessão não há o que proteger — e o bloqueio travaria a tela de login.
     await AppLockService.setEnabled(false);
     // Antes do signOut: apagar o token no banco precisa do JWT.
     await PushService.unregister();
+    await BankNotificationService.disable();
     try {
       await SessionBridge.clearActiveWorkspace(widget.controller);
       await widget.controller.runJavaScript('localStorage.clear();');
@@ -940,6 +1037,7 @@ class _ShellScreenState extends State<ShellScreen> {
     await widget.controller.loadRequest(Uri.parse(AppConfig.embeddedUrl('/')));
     final wsId = workspace['id'] as String?;
     if (wsId != null) {
+      BankNotificationService.updateWorkspace(wsId);
       final unread = await HeaderService.unreadNotificationCount(wsId);
       if (mounted) setState(() => _unreadNotifications = unread);
     }
@@ -1045,6 +1143,32 @@ class _ShellScreenState extends State<ShellScreen> {
                   ),
                   value: lockOn,
                   onChanged: (value) => _toggleAppLock(value),
+                ),
+              ),
+              ValueListenableBuilder<bool>(
+                valueListenable: BankNotificationService.enabled,
+                builder: (context, readOn, _) => SwitchListTile(
+                  secondary: const Icon(
+                    Icons.notifications_active_outlined,
+                    color: DomusColors.textSecondary,
+                  ),
+                  activeThumbColor: DomusColors.amber,
+                  title: const Text(
+                    'Ler notificações do celular',
+                    style: TextStyle(color: DomusColors.textPrimary),
+                  ),
+                  subtitle: const Text(
+                    'Compras e Pix viram pendências em "A conferir"',
+                    style: TextStyle(
+                      color: DomusColors.textMuted,
+                      fontSize: 12,
+                    ),
+                  ),
+                  value: readOn,
+                  onChanged: (value) {
+                    Navigator.of(ctx).pop();
+                    _toggleBankNotifications(value);
+                  },
                 ),
               ),
               const Divider(height: 1, color: DomusColors.border),

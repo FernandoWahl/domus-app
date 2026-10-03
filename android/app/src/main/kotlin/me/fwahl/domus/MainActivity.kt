@@ -4,10 +4,13 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.provider.Settings
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
+import io.flutter.plugin.common.MethodChannel
 
 // FlutterFragmentActivity (e não FlutterActivity): o BiometricPrompt do
 // local_auth exige uma FragmentActivity.
@@ -44,6 +47,54 @@ class MainActivity : FlutterFragmentActivity() {
                     unregisterScreenOffReceiver()
                 }
             })
+        registerNotificationListenerChannel(flutterEngine)
+    }
+
+    // Leitor de notificações (notificações bancárias -> A conferir): o Dart
+    // configura token/URL, abre as configurações e consulta o estado.
+    private fun registerNotificationListenerChannel(flutterEngine: FlutterEngine) {
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, NOTIF_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "configure" -> {
+                        val url = call.argument<String>("url")
+                        val token = call.argument<String>("token")
+                        if (url.isNullOrBlank() || token.isNullOrBlank()) {
+                            result.error("invalid_args", "url e token são obrigatórios", null)
+                        } else {
+                            val blocked = call.argument<List<String>>("blocked") ?: emptyList()
+                            NotificationStore.configure(this, url, token, blocked)
+                            NotificationSender.flushAsync(this)
+                            result.success(null)
+                        }
+                    }
+                    "setBlocked" -> {
+                        NotificationStore.setBlocked(this, call.argument<List<String>>("blocked") ?: emptyList())
+                        result.success(null)
+                    }
+                    "status" -> result.success(
+                        mapOf(
+                            "accessGranted" to NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName),
+                            "configured" to (NotificationStore.config(this) != null),
+                            "queued" to NotificationStore.queueSize(this),
+                            "unauthorized" to NotificationStore.isUnauthorized(this),
+                        ),
+                    )
+                    "openSettings" -> {
+                        startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        result.success(null)
+                    }
+                    "flush" -> {
+                        NotificationSender.flushAsync(this)
+                        result.success(null)
+                    }
+                    "clear" -> {
+                        NotificationStore.clear(this)
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
     }
 
     override fun onDestroy() {
@@ -64,5 +115,6 @@ class MainActivity : FlutterFragmentActivity() {
 
     companion object {
         private const val SCREEN_CHANNEL = "me.fwahl.domus/screen"
+        private const val NOTIF_CHANNEL = "me.fwahl.domus/notif_listener"
     }
 }

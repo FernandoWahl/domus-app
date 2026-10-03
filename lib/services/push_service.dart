@@ -30,6 +30,10 @@ class PushService {
   /// aberta. O shell consome e zera.
   static final ValueNotifier<String?> pendingPath = ValueNotifier(null);
 
+  /// Sobe a cada push recebido com o app aberto — o shell usa pra atualizar o
+  /// badge de não-lidas do header na hora.
+  static final ValueNotifier<int> foregroundTick = ValueNotifier(0);
+
   /// Só aceita rota interna do app (começa com `/`, sem host nem esquema, sem
   /// `//`). Qualquer outra coisa vira null — o `data.url` vem de fora do app.
   static String? sanitizePath(Object? raw) {
@@ -97,6 +101,7 @@ class PushService {
   }
 
   static Future<void> _showForeground(RemoteMessage message) async {
+    foregroundTick.value++;
     final notification = message.notification;
     if (notification == null) return;
     await _local.show(

@@ -41,6 +41,17 @@
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_color"
             android:resource="@color/domus_notification" />
+        <!-- Leitor de notificações (notificações bancárias -> A conferir). Só atua depois que a
+             pessoa libera o acesso nas configurações do Android e liga o recurso no app. -->
+        <service
+            android:name=".BankNotificationListener"
+            android:exported="true"
+            android:label="Domus"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data
