@@ -8,6 +8,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 import '../config/app_config.dart';
 import '../services/app_lock_service.dart';
 import '../services/header_service.dart';
+import '../services/push_service.dart';
 import '../services/session_bridge.dart';
 import '../services/supabase_service.dart';
 import '../theme/domus_theme.dart';
@@ -297,6 +298,22 @@ class _ShellScreenState extends State<ShellScreen> {
           _handleNativeBridgeMessage(message.message),
     );
     _bootstrapHeader();
+    // Toque numa notificação push (app aberto, em segundo plano ou fechado).
+    PushService.pendingPath.addListener(_openPendingPushPath);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _openPendingPushPath());
+  }
+
+  @override
+  void dispose() {
+    PushService.pendingPath.removeListener(_openPendingPushPath);
+    super.dispose();
+  }
+
+  void _openPendingPushPath() {
+    final path = PushService.pendingPath.value;
+    if (path == null || !mounted) return;
+    PushService.pendingPath.value = null;
+    _navigateToPath(path);
   }
 
   /// No Android o onPageFinished também dispara em history.pushState (cada
@@ -807,6 +824,8 @@ class _ShellScreenState extends State<ShellScreen> {
   Future<void> _signOut() async {
     // Sem sessão não há o que proteger — e o bloqueio travaria a tela de login.
     await AppLockService.setEnabled(false);
+    // Antes do signOut: apagar o token no banco precisa do JWT.
+    await PushService.unregister();
     try {
       await SessionBridge.clearActiveWorkspace(widget.controller);
       await widget.controller.runJavaScript('localStorage.clear();');

@@ -10,6 +10,7 @@ import 'package:webview_flutter_android/webview_flutter_android.dart';
 import 'screens/auth_screen.dart';
 import 'screens/confirm_email_screen.dart';
 import 'screens/shell_screen.dart';
+import 'services/push_service.dart';
 import 'services/session_bridge.dart';
 import 'services/supabase_service.dart';
 import 'theme/domus_theme.dart';
@@ -44,6 +45,7 @@ Future<void> main() async {
   );
   await dotenv.load(fileName: '.env');
   await SupabaseService.init();
+  await PushService.init();
   runApp(const DomusApp());
 }
 
