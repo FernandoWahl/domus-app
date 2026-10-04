@@ -58,8 +58,19 @@ class BankNotificationListener : NotificationListenerService() {
             pkg
         }
 
-    // O Android reconecta o serviço sozinho; ao reconectar, tenta esvaziar a fila.
+    // Ao conectar (ligar o recurso, reiniciar o serviço), também lê o que já está na
+    // barra, com a hora original de cada aviso. Reenvio é inofensivo: o servidor
+    // deduplica pelo mesmo app+hora+texto. Depois tenta esvaziar a fila.
     override fun onListenerConnected() {
+        try {
+            activeNotifications?.take(MAX_ACTIVE)?.forEach { onNotificationPosted(it) }
+        } catch (_: Exception) {
+            // Sem acesso às ativas, segue só com as novas.
+        }
         NotificationSender.flushAsync(this)
+    }
+
+    private companion object {
+        const val MAX_ACTIVE = 50
     }
 }
