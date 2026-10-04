@@ -254,8 +254,7 @@ class ShellScreen extends StatefulWidget {
   State<ShellScreen> createState() => _ShellScreenState();
 }
 
-class _ShellScreenState extends State<ShellScreen>
-    with WidgetsBindingObserver {
+class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver {
   int _selectedIndex = 0;
   bool _offline = false;
   // Modal/sheet web aberto na WebView (aviso via canal DomusNative). Enquanto
@@ -1046,6 +1045,10 @@ class _ShellScreenState extends State<ShellScreen>
   Future<void> _openAvatarMenu() async {
     await showModalBottomSheet<void>(
       context: context,
+      // O menu cresceu (chaves de bloqueio e leitura de notificações): rolável e
+      // sem teto de altura, senão estoura em telas baixas.
+      isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: DomusColors.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
@@ -1057,137 +1060,139 @@ class _ShellScreenState extends State<ShellScreen>
                 as String?) ??
             'Usuário';
         return SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                leading: _Avatar(
-                  initials: _avatarInitials,
-                  photoUrls: _avatarPhotoUrls,
-                ),
-                title: Text(
-                  name,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w600,
-                    color: DomusColors.textPrimary,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ListTile(
+                  leading: _Avatar(
+                    initials: _avatarInitials,
+                    photoUrls: _avatarPhotoUrls,
                   ),
-                ),
-                subtitle: Text(
-                  email,
-                  style: const TextStyle(color: DomusColors.textMuted),
-                ),
-              ),
-              const Divider(height: 1, color: DomusColors.border),
-              ListTile(
-                leading: const Icon(
-                  Icons.account_circle_outlined,
-                  color: DomusColors.textSecondary,
-                ),
-                title: const Text(
-                  'Editar perfil',
-                  style: TextStyle(color: DomusColors.textPrimary),
-                ),
-                onTap: () {
-                  Navigator.of(ctx).pop();
-                  _navigateToPath('/settings/user-profile');
-                },
-              ),
-              ListTile(
-                leading: const Icon(
-                  Icons.home_outlined,
-                  color: DomusColors.textSecondary,
-                ),
-                title: const Text(
-                  'Meus Espaços',
-                  style: TextStyle(color: DomusColors.textPrimary),
-                ),
-                onTap: () {
-                  Navigator.of(ctx).pop();
-                  _navigateToPath('/settings/my-spaces');
-                },
-              ),
-              ListTile(
-                leading: Icon(
-                  _showBalances
-                      ? Icons.visibility_outlined
-                      : Icons.visibility_off_outlined,
-                  color: DomusColors.textSecondary,
-                ),
-                title: Text(
-                  _showBalances ? 'Ocultar saldos' : 'Exibir saldos',
-                  style: const TextStyle(color: DomusColors.textPrimary),
-                ),
-                onTap: () {
-                  Navigator.of(ctx).pop();
-                  _toggleBalances();
-                },
-              ),
-              ValueListenableBuilder<bool>(
-                valueListenable: AppLockService.enabled,
-                builder: (context, lockOn, _) => SwitchListTile(
-                  secondary: const Icon(
-                    Icons.fingerprint,
-                    color: DomusColors.textSecondary,
-                  ),
-                  activeThumbColor: DomusColors.amber,
-                  title: const Text(
-                    'Bloquear com digital',
-                    style: TextStyle(color: DomusColors.textPrimary),
-                  ),
-                  subtitle: const Text(
-                    'Pede a digital ao abrir e quando a tela travar',
-                    style: TextStyle(
-                      color: DomusColors.textMuted,
-                      fontSize: 12,
+                  title: Text(
+                    name,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: DomusColors.textPrimary,
                     ),
                   ),
-                  value: lockOn,
-                  onChanged: (value) => _toggleAppLock(value),
+                  subtitle: Text(
+                    email,
+                    style: const TextStyle(color: DomusColors.textMuted),
+                  ),
                 ),
-              ),
-              ValueListenableBuilder<bool>(
-                valueListenable: BankNotificationService.enabled,
-                builder: (context, readOn, _) => SwitchListTile(
-                  secondary: const Icon(
-                    Icons.notifications_active_outlined,
+                const Divider(height: 1, color: DomusColors.border),
+                ListTile(
+                  leading: const Icon(
+                    Icons.account_circle_outlined,
                     color: DomusColors.textSecondary,
                   ),
-                  activeThumbColor: DomusColors.amber,
                   title: const Text(
-                    'Ler notificações do celular',
+                    'Editar perfil',
                     style: TextStyle(color: DomusColors.textPrimary),
                   ),
-                  subtitle: const Text(
-                    'Compras e Pix viram pendências em "A conferir"',
-                    style: TextStyle(
-                      color: DomusColors.textMuted,
-                      fontSize: 12,
-                    ),
-                  ),
-                  value: readOn,
-                  onChanged: (value) {
+                  onTap: () {
                     Navigator.of(ctx).pop();
-                    _toggleBankNotifications(value);
+                    _navigateToPath('/settings/user-profile');
                   },
                 ),
-              ),
-              const Divider(height: 1, color: DomusColors.border),
-              ListTile(
-                leading: const Icon(
-                  Icons.logout_rounded,
-                  color: DomusColors.textSecondary,
+                ListTile(
+                  leading: const Icon(
+                    Icons.home_outlined,
+                    color: DomusColors.textSecondary,
+                  ),
+                  title: const Text(
+                    'Meus Espaços',
+                    style: TextStyle(color: DomusColors.textPrimary),
+                  ),
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    _navigateToPath('/settings/my-spaces');
+                  },
                 ),
-                title: const Text(
-                  'Sair',
-                  style: TextStyle(color: DomusColors.textPrimary),
+                ListTile(
+                  leading: Icon(
+                    _showBalances
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
+                    color: DomusColors.textSecondary,
+                  ),
+                  title: Text(
+                    _showBalances ? 'Ocultar saldos' : 'Exibir saldos',
+                    style: const TextStyle(color: DomusColors.textPrimary),
+                  ),
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    _toggleBalances();
+                  },
                 ),
-                onTap: () {
-                  Navigator.of(ctx).pop();
-                  _signOut();
-                },
-              ),
-              const SizedBox(height: 8),
-            ],
+                ValueListenableBuilder<bool>(
+                  valueListenable: AppLockService.enabled,
+                  builder: (context, lockOn, _) => SwitchListTile(
+                    secondary: const Icon(
+                      Icons.fingerprint,
+                      color: DomusColors.textSecondary,
+                    ),
+                    activeThumbColor: DomusColors.amber,
+                    title: const Text(
+                      'Bloquear com digital',
+                      style: TextStyle(color: DomusColors.textPrimary),
+                    ),
+                    subtitle: const Text(
+                      'Pede a digital ao abrir e quando a tela travar',
+                      style: TextStyle(
+                        color: DomusColors.textMuted,
+                        fontSize: 12,
+                      ),
+                    ),
+                    value: lockOn,
+                    onChanged: (value) => _toggleAppLock(value),
+                  ),
+                ),
+                ValueListenableBuilder<bool>(
+                  valueListenable: BankNotificationService.enabled,
+                  builder: (context, readOn, _) => SwitchListTile(
+                    secondary: const Icon(
+                      Icons.notifications_active_outlined,
+                      color: DomusColors.textSecondary,
+                    ),
+                    activeThumbColor: DomusColors.amber,
+                    title: const Text(
+                      'Ler notificações do celular',
+                      style: TextStyle(color: DomusColors.textPrimary),
+                    ),
+                    subtitle: const Text(
+                      'Compras e Pix viram pendências em "A conferir"',
+                      style: TextStyle(
+                        color: DomusColors.textMuted,
+                        fontSize: 12,
+                      ),
+                    ),
+                    value: readOn,
+                    onChanged: (value) {
+                      Navigator.of(ctx).pop();
+                      _toggleBankNotifications(value);
+                    },
+                  ),
+                ),
+                const Divider(height: 1, color: DomusColors.border),
+                ListTile(
+                  leading: const Icon(
+                    Icons.logout_rounded,
+                    color: DomusColors.textSecondary,
+                  ),
+                  title: const Text(
+                    'Sair',
+                    style: TextStyle(color: DomusColors.textPrimary),
+                  ),
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    _signOut();
+                  },
+                ),
+                const SizedBox(height: 8),
+              ],
+            ),
           ),
         );
       },
