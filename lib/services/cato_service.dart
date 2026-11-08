@@ -96,6 +96,73 @@ class CatoPendingAction {
   final CatoCard? card;
 }
 
+/// Uma receita do bloco "recipes" (tools search_recipes/get_recipe do Cato —
+/// supabase/functions/_shared/cato-recipes.ts › recipesBlock).
+class CatoRecipeRow {
+  const CatoRecipeRow({
+    required this.id,
+    required this.title,
+    required this.meta,
+    required this.cooked,
+    required this.path,
+  });
+
+  final String id;
+  final String title;
+  final String meta;
+  final String cooked;
+
+  /// Rota web da receita (sempre `/kitchen/recipes/{id}`).
+  final String path;
+}
+
+class CatoRecipesBlock {
+  const CatoRecipesBlock({required this.total, required this.recipes});
+
+  final int total;
+  final List<CatoRecipeRow> recipes;
+
+  static final _safePath = RegExp(r'^/kitchen/recipes/[A-Za-z0-9-]+$');
+
+  /// Junta os blocos "recipes" de `uiBlocks`/`ui_blocks`. Outros tipos
+  /// (card, chart, links) seguem ignorados no app. Só aceita caminho de
+  /// receita — o bloco nunca leva o app pra outra tela.
+  static CatoRecipesBlock? fromUiBlocks(dynamic blocks) {
+    if (blocks is! List) return null;
+    var total = 0;
+    final rows = <CatoRecipeRow>[];
+    for (final block in blocks) {
+      if (block is! Map || block['type'] != 'recipes') continue;
+      final list = block['recipes'];
+      if (list is! List) continue;
+      for (final r in list) {
+        if (r is! Map) continue;
+        final id = r['id'];
+        final title = r['title'];
+        final path = r['path'];
+        if (id is! String || title is! String || path is! String) continue;
+        if (!_safePath.hasMatch(path)) continue;
+        rows.add(
+          CatoRecipeRow(
+            id: id,
+            title: title,
+            meta: r['meta'] is String ? r['meta'] as String : '',
+            cooked: r['cooked'] is String ? r['cooked'] as String : '',
+            path: path,
+          ),
+        );
+      }
+      final t = block['total'];
+      total += t is num ? t.toInt() : 0;
+    }
+    if (rows.isEmpty) return null;
+    return CatoRecipesBlock(
+      total: total < rows.length ? rows.length : total,
+      recipes: rows,
+    );
+  }
+}
+
 class CatoMessage {
   CatoMessage({
     required this.id,
@@ -105,6 +172,7 @@ class CatoMessage {
     this.attachmentUrl,
     this.attachmentName,
     this.localAttachmentPath,
+    this.recipes,
   });
 
   factory CatoMessage.fromHistoryJson(Map<String, dynamic> json) => CatoMessage(
@@ -118,6 +186,7 @@ class CatoMessage {
         : null,
     attachmentUrl: json['attachment_url'] as String?,
     attachmentName: json['attachment_name'] as String?,
+    recipes: CatoRecipesBlock.fromUiBlocks(json['ui_blocks']),
   );
 
   final String id;
@@ -132,6 +201,9 @@ class CatoMessage {
   /// Arquivo local recém-escolhido: mostra a miniatura na hora, sem esperar a
   /// URL assinada. Só existe nas mensagens enviadas nesta sessão.
   final String? localAttachmentPath;
+
+  /// Receitas que o Cato achou/abriu (card tocável que abre a Cozinha).
+  final CatoRecipesBlock? recipes;
 }
 
 /// Item da lista de conversas (chat_conversations) — mesmo recorte que o web
@@ -190,11 +262,13 @@ class CatoSendResult {
     required this.conversationId,
     required this.response,
     this.pendingAction,
+    this.recipes,
   });
 
   final String conversationId;
   final String response;
   final CatoPendingAction? pendingAction;
+  final CatoRecipesBlock? recipes;
 }
 
 class CatoService {
@@ -284,6 +358,7 @@ class CatoService {
                 data['pendingAction'] as Map<String, dynamic>,
               )
             : null,
+        recipes: CatoRecipesBlock.fromUiBlocks(data['uiBlocks']),
       );
     } catch (e) {
       throw _toException(e);

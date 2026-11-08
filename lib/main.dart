@@ -99,13 +99,21 @@ class _AppRootState extends State<AppRoot> {
   // `<input type="file">` (anexo do Cato, foto de item) — WKWebView (iOS)
   // já abre o seletor nativo sozinho, só precisa das chaves de permissão no
   // Info.plist. O WebView do Android não: sem esse hook o clique no input
-  // não faz nada, silencioso. Sempre abre a galeria — sem escolha
-  // câmera/galeria pra não precisar de BuildContext aqui no initState.
+  // não faz nada, silencioso. Galeria por padrão; câmera quando o input do
+  // web pede (`capture`), sem precisar de BuildContext aqui no initState.
   void _setupFileSelector() {
     if (!Platform.isAndroid) return;
     final androidController = _controller.platform as AndroidWebViewController;
     androidController.setOnShowFileSelector((params) async {
-      final picked = await ImagePicker().pickImage(source: ImageSource.gallery);
+      // <input capture> no web (ex.: "Tirar foto" da receita) → câmera;
+      // o resto continua na galeria.
+      final source = params.isCaptureEnabled
+          ? ImageSource.camera
+          : ImageSource.gallery;
+      final picked = await ImagePicker().pickImage(
+        source: source,
+        imageQuality: 85,
+      );
       if (picked == null) return [];
       return [Uri.file(picked.path).toString()];
     });

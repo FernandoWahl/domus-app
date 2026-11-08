@@ -14,6 +14,7 @@ import '../services/push_service.dart';
 import '../services/session_bridge.dart';
 import '../services/supabase_service.dart';
 import '../theme/domus_theme.dart';
+import '../utils/nav_paths.dart';
 import 'cato_panel.dart';
 import 'scanner_screen.dart';
 
@@ -180,6 +181,11 @@ const _kTabs = [
         icon: Icons.kitchen_outlined,
       ),
       _SubTab(
+        label: 'Cozinha',
+        path: '/kitchen/recipes',
+        icon: Icons.restaurant_menu_rounded,
+      ),
+      _SubTab(
         label: 'Compras',
         path: '/shopping',
         icon: Icons.shopping_cart_outlined,
@@ -262,6 +268,13 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver {
   // pílula flutuante cobria o rodapé (Salvar/Fechar) dele.
   bool _webOverlayOpen = false;
   String _pageTitle = 'Resumo';
+  // Título da rota que o nativo abriu — volta a valer quando o web sai de uma
+  // tela filha (detalhe/edição) de volta pra ela.
+  String _shellTitle = 'Resumo';
+  // Rota que o WebView mostra de fato (o Vue Router navega sem o nativo
+  // saber; atualizada no onPageFinished, que no Android dispara também em
+  // history.pushState).
+  String _webPath = '/';
   // Path carregado no WebView — pode ser aba do bottom nav ou item do drawer
   // (ex: /settings/members). Usado pra marcar o item ativo no menu.
   String _currentPath = '/';
@@ -284,8 +297,9 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver {
         onWebResourceError: (error) {
           if (mounted) setState(() => _offline = true);
         },
-        onPageFinished: (_) {
+        onPageFinished: (url) {
           if (mounted) setState(() => _offline = false);
+          _syncFromWebUrl(url);
           _syncWebOverlayState();
           // Ler/dispensar notificação acontece dentro da WebView: ao mudar de
           // tela, recontar o badge do header.
@@ -315,6 +329,28 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver {
   }
 
   Timer? _unreadTimer;
+
+  /// Todas as rotas-raiz do menu (abas, sub-abas e "Mais").
+  static final List<String> _allRoots = [
+    for (final t in _kTabs) ...[t.path, for (final s in t.subTabs) s.path],
+    for (final m in _kMoreItems) m.path,
+  ];
+
+  /// Header acompanha a tela filha aberta por dentro do web (ex.: Cozinha →
+  /// Receita) e volta pro título da rota do nativo quando sai dela.
+  void _syncFromWebUrl(String url) {
+    final path = pathOfUrl(url);
+    if (path.isEmpty || !mounted) return;
+    final title = isDeeperPath(path, _currentPath)
+        ? titleForPath(path)
+        : _shellTitle;
+    if (path != _webPath || title != _pageTitle) {
+      setState(() {
+        _webPath = path;
+        _pageTitle = title;
+      });
+    }
+  }
 
   /// Recalcula o badge de não-lidas do header (o valor inicial só é lido no
   /// boot e ao trocar de espaço; sem isso ele fica velho depois de ler/limpar).
@@ -527,7 +563,9 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver {
     setState(() {
       _selectedIndex = index;
       _pageTitle = tab.label;
+      _shellTitle = tab.label;
       _currentPath = tab.path;
+      _webPath = tab.path;
     });
     // Cato é tela nativa agora (CatoPanel) — não carrega a WebView à toa.
     if (tab.path != '/chat') _navigateToTab(index);
@@ -689,12 +727,16 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver {
     // Sub-aba de alguma das 5 abas fixas (ex: /transactions/income é
     // sub-aba de Lançamentos) — mantém aquela aba acesa na bottom nav em
     // vez de apagar a seleção.
+    // Tela filha aberta direto pelo nativo (ex.: receita vinda de um card do
+    // Cato) também acende a aba dona.
     final ownerIdx = _kTabs.indexWhere(
-      (t) => t.subTabs.any((s) => s.path == path),
+      (t) => t.subTabs.any((s) => ownsPath(s.path, path)),
     );
     setState(() {
       _currentPath = path;
+      _webPath = path;
       _pageTitle = _titleForPath(path);
+      _shellTitle = _pageTitle;
       _selectedIndex = ownerIdx;
     });
     SessionBridge.injectSession(widget.controller).then((_) async {
@@ -710,56 +752,45 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver {
     });
   }
 
-  static String _titleForPath(String path) {
-    const titles = {
-      '/chat': 'Cato',
-      '/calendar': 'Calendário',
-      '/settings': 'Configurações',
-      '/graphs': 'Gráficos',
-      '/transactions/income': 'Receitas',
-      '/transactions/expense': 'Despesas',
-      '/transactions/transfer': 'Transferências',
-      '/transactions/statement': 'Extrato',
-      '/subscriptions': 'Assinaturas',
-      '/budgets': 'Orçamentos',
-      '/goals': 'Objetivos',
-      '/inventory/items': 'Estoque',
-      '/inventory/catalogs': 'Cadastros',
-      '/credit-cards': 'Cartões',
-      '/credit-cards/installments': 'Parcelas',
-      '/transactions/bank-feed': 'A conferir',
-      '/transactions/receivables': 'A receber',
-      '/transactions/payables': 'A pagar',
-      '/shopping': 'Compras',
-      '/streaming-codes': 'Streaming',
-      '/categories': 'Categorias',
-      '/tags': 'Tags',
-      '/settings/institutions': 'Instituições',
-      '/settings/user-profile': 'Perfil',
-      '/settings/notifications': 'Notificações',
-      '/settings/members': 'Membros',
-      '/settings/my-spaces': 'Meus Espaços',
-      '/settings/openrouter': 'Chave de IA',
-      '/settings/telegram': 'Telegram',
-      '/notifications': 'Notificações',
-    };
-    return titles[path] ?? path.split('/').where((s) => s.isNotEmpty).last;
-  }
+  static String _titleForPath(String path) => titleForPath(path);
 
-  /// Botão/gesto voltar do sistema: com modal web aberto, fecha o modal
-  /// (history.back() — o BaseModal escuta o popstate). Fora de aba inicial,
-  /// volta pra primeira aba; na primeira, deixa o app sair.
-  void _handleSystemBack(bool didPop, Object? result) {
+  /// Botão/gesto voltar do sistema (regras em utils/nav_paths.dart):
+  /// 1. modal web aberto → fecha (history.back(); o BaseModal escuta o popstate);
+  /// 2. web foi mais fundo dentro da rota aberta (lista → receita → editar)
+  ///    → history.back() no web;
+  /// 3. tela filha aberta pelo nativo (link do Cato, push) → rota-raiz dela;
+  /// 4. outra aba → Início; no Início → sai do app.
+  Future<void> _handleSystemBack(bool didPop, Object? result) async {
     if (didPop) return;
     if (_webOverlayOpen) {
-      widget.controller.runJavaScript('history.back();');
+      await widget.controller.runJavaScript('history.back();');
       return;
     }
-    if (_selectedIndex != 0) {
-      _onTabTapped(0);
-      return;
+    var webPath = _webPath;
+    if (_currentPath != '/chat') {
+      try {
+        webPath = pathOfUrl(await widget.controller.currentUrl());
+      } catch (_) {
+        // sem URL legível: segue com a última conhecida
+      }
     }
-    SystemNavigator.pop();
+    final decision = decideBack(
+      webPath: webPath,
+      shellPath: _currentPath,
+      roots: _allRoots,
+      selectedIndex: _selectedIndex,
+    );
+    if (!mounted) return;
+    switch (decision.action) {
+      case BackAction.webHistory:
+        await widget.controller.runJavaScript('history.back();');
+      case BackAction.parentPath:
+        _navigateToPath(decision.path!);
+      case BackAction.firstTab:
+        _onTabTapped(0);
+      case BackAction.exitApp:
+        await SystemNavigator.pop();
+    }
   }
 
   @override
@@ -810,6 +841,7 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver {
                             workspaceId: _currentWorkspace?['id'] as String?,
                             onOpenAiSettings: () =>
                                 _navigateToPath('/settings/openrouter'),
+                            onOpenPath: _navigateToPath,
                           )
                         : (_offline
                               ? _OfflineView(onRetry: _retry)
@@ -1028,8 +1060,10 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver {
     setState(() {
       _currentWorkspace = workspace;
       _currentPath = '/';
+      _webPath = '/';
       _selectedIndex = 0;
       _pageTitle = 'Resumo';
+      _shellTitle = 'Resumo';
     });
     await SessionBridge.injectActiveWorkspace(widget.controller, workspace);
     await SessionBridge.injectSession(widget.controller);
