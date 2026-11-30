@@ -46,6 +46,7 @@ const _titles = {
   '/transactions/transfer': 'Transferências',
   '/transactions/statement': 'Extrato',
   '/subscriptions': 'Assinaturas',
+  '/planning/fixed-expenses': 'Gastos fixos',
   '/budgets': 'Orçamentos',
   '/goals': 'Objetivos',
   '/inventory/items': 'Estoque',

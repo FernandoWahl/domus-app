@@ -151,6 +151,11 @@ const _kTabs = [
         path: '/subscriptions',
         icon: Icons.autorenew_rounded,
       ),
+      _SubTab(
+        label: 'Gastos fixos',
+        path: '/planning/fixed-expenses',
+        icon: Icons.receipt_long_outlined,
+      ),
       _SubTab(label: 'Objetivos', path: '/goals', icon: Icons.flag_outlined),
       _SubTab(
         label: 'A conferir',
