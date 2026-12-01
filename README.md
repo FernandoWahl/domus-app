@@ -13,7 +13,7 @@ falta antes de publicar de verdade.
 ## Arquitetura
 
 ```
-Flutter (nativo)                Vue (web, mesmo repo, pasta ../src)
+Flutter (nativo)                Vue (web, repositório domus)      
 ┌─────────────────────┐
 │ AppBar (título)      │  ← nativo, muda por aba
 ├─────────────────────┤
@@ -128,7 +128,8 @@ esqueleto.
 
 ## Abas (`lib/screens/shell_screen.dart`)
 
-Mapeiam direto pras rotas do Vue Router (`../src/router/index.ts`) — pra
+Mapeiam direto pras rotas do Vue Router (`src/router/index.ts` do repositório
+`domus`) — pra
 adicionar/trocar aba, só editar a lista `_tabs` com label/path/ícone.
 Qualquer rota do app web funciona, incluindo as que abrem modal
 (`/accounts/:id/edit` etc.) — o WebView renderiza igual ao navegador.

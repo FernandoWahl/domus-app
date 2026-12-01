@@ -20,7 +20,7 @@ import 'scanner_screen.dart';
 
 // ─── Definição das abas ───────────────────────────────────────────────────────
 //
-// Espelha PRIMARY_DESTINATIONS de src/navigation/sections.ts (raiz do repo) —
+// Espelha PRIMARY_DESTINATIONS de src/navigation/sections.ts (repositório domus) —
 // mesmos 5 destinos fixos que a sidebar/bottom-nav do web usam, com as
 // mesmas sub-abas (`tabs` lá). Mudou lá, muda aqui.
 //
