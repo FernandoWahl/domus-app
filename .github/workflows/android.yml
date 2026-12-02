@@ -1,0 +1,60 @@
+name: android
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.41.9'
+          channel: stable
+          cache: true
+
+      # O .env é um asset do app (pubspec.yaml). Sem os secrets do repositório,
+      # o APK sai apontando para os padrões de desenvolvimento (10.0.2.2).
+      - name: Gerar .env
+        env:
+          WEB_APP_BASE_URL: ${{ secrets.WEB_APP_BASE_URL }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          SUPABASE_STORAGE_KEY: ${{ secrets.SUPABASE_STORAGE_KEY }}
+          GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
+        run: |
+          : > .env
+          for k in WEB_APP_BASE_URL SUPABASE_URL SUPABASE_ANON_KEY SUPABASE_STORAGE_KEY GOOGLE_WEB_CLIENT_ID; do
+            if [ -n "${!k}" ]; then printf '%s=%s\n' "$k" "${!k}" >> .env; fi
+          done
+
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+
+      - name: Build APK
+        run: flutter build apk --release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: domus-apk-${{ github.run_number }}
+          path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 14
