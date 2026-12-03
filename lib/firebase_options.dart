@@ -53,8 +53,8 @@ class DefaultFirebaseOptions {
   }
 
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'AIzaSyCm5nF7a-XmCjD700pnbVGLMk8NQwA_Jgc',
-    appId: '1:442733230314:android:d6f0e1785ef9cd5f723f93',
+    apiKey: 'AIzaSyB9RkzTkobGaoYU5PZtBIexhAgeyvCNrNc',
+    appId: '1:442733230314:android:efa04d0637147a69723f93',
     messagingSenderId: '442733230314',
     projectId: 'domus-8527f',
     storageBucket: 'domus-8527f.firebasestorage.app',

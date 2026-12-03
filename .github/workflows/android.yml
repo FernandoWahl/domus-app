@@ -50,7 +50,20 @@ jobs:
       - run: flutter analyze
       - run: flutter test
 
+      # Chave de release fixa: a SHA-1 dela está cadastrada no Firebase/Google
+      # (login com Google). Sem o secret, o APK sai com uma chave de debug aleatória.
+      - name: Chave de assinatura
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          fi
+
       - name: Build APK
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: flutter build apk --release
 
       - uses: actions/upload-artifact@v4

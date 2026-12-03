@@ -7,20 +7,65 @@
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:442733230314:android:d6f0e1785ef9cd5f723f93",
+        "mobilesdk_app_id": "1:442733230314:android:efa04d0637147a69723f93",
         "android_client_info": {
-          "package_name": "me.fwahl.domus"
+          "package_name": "app.usedomus.domus"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "442733230314-mdp0ujb5sla2akoe6n8fv1skufm90nlm.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
+        {
+          "current_key": "AIzaSyB9RkzTkobGaoYU5PZtBIexhAgeyvCNrNc"
+        },
         {
           "current_key": "AIzaSyCm5nF7a-XmCjD700pnbVGLMk8NQwA_Jgc"
         }
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "442733230314-mdp0ujb5sla2akoe6n8fv1skufm90nlm.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:442733230314:android:d6f0e1785ef9cd5f723f93",
+        "android_client_info": {
+          "package_name": "me.fwahl.domus"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "442733230314-mdp0ujb5sla2akoe6n8fv1skufm90nlm.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB9RkzTkobGaoYU5PZtBIexhAgeyvCNrNc"
+        },
+        {
+          "current_key": "AIzaSyCm5nF7a-XmCjD700pnbVGLMk8NQwA_Jgc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "442733230314-mdp0ujb5sla2akoe6n8fv1skufm90nlm.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }
