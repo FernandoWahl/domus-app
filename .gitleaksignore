@@ -1,7 +1,7 @@
 # Falsos positivos do gitleaks (gitleaks git . --redact).
 # Chave de API do Firebase (google-services.json e firebase_options.dart): é a
 # identificação pública do app, vai dentro de todo APK, e está restrita no
-# Google Cloud ao pacote me.fwahl.domus + SHA-1 do keystore (só APIs do Firebase).
+# Google Cloud ao pacote app.usedomus.domus + SHA-1 do keystore (só APIs do Firebase).
 db7632c7a23620faf0fc70808bba96a4cac3cd3b:android/app/google-services.json:gcp-api-key:18
 db7632c7a23620faf0fc70808bba96a4cac3cd3b:lib/firebase_options.dart:gcp-api-key:56
 # Mesmos achados na varredura da pasta (gitleaks dir .).

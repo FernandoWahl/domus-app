@@ -50,7 +50,7 @@ class BankNotificationStatus {
 class BankNotificationService {
   BankNotificationService._();
 
-  static const _channel = MethodChannel('me.fwahl.domus/notif_listener');
+  static const _channel = MethodChannel('app.usedomus.domus/notif_listener');
   static const _enabledKey = 'bank_notifications_enabled';
   static const _hashKey = 'bank_notifications_token_hash';
 

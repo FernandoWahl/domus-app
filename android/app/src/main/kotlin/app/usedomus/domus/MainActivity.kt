@@ -1,4 +1,4 @@
-package me.fwahl.domus
+package app.usedomus.domus
 
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -114,7 +114,7 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     companion object {
-        private const val SCREEN_CHANNEL = "me.fwahl.domus/screen"
-        private const val NOTIF_CHANNEL = "me.fwahl.domus/notif_listener"
+        private const val SCREEN_CHANNEL = "app.usedomus.domus/screen"
+        private const val NOTIF_CHANNEL = "app.usedomus.domus/notif_listener"
     }
 }

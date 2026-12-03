@@ -15,12 +15,12 @@ void main() {
   group('pathOfUrl', () {
     test('tira query, hash e barra final', () {
       expect(
-        pathOfUrl('https://domus.fwahl.me/kitchen/recipes/abc?embed=1#x'),
+        pathOfUrl('https://my.usedomus.app/kitchen/recipes/abc?embed=1#x'),
         '/kitchen/recipes/abc',
       );
-      expect(pathOfUrl('https://domus.fwahl.me/shopping/'), '/shopping');
-      expect(pathOfUrl('https://domus.fwahl.me/'), '/');
-      expect(pathOfUrl('https://domus.fwahl.me'), '/');
+      expect(pathOfUrl('https://my.usedomus.app/shopping/'), '/shopping');
+      expect(pathOfUrl('https://my.usedomus.app/'), '/');
+      expect(pathOfUrl('https://my.usedomus.app'), '/');
       expect(pathOfUrl(null), '');
       expect(pathOfUrl(''), '');
     });

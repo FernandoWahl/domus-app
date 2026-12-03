@@ -1,4 +1,4 @@
-package me.fwahl.domus
+package app.usedomus.domus
 
 import android.content.Context
 import java.io.IOException

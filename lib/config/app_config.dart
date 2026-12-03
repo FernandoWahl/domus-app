@@ -20,7 +20,7 @@ class AppConfig {
   /// calculada a partir de [supabaseUrl], nunca hardcoded, porque muda entre
   /// ambientes (local vs. produção). Ver mobile/README.md.
   static String get supabaseStorageKey {
-    // Com URL por proxy (api-domus.fwahl.me) o host muda e a chave derivada
+    // Com URL por proxy (api.usedomus.app) o host muda e a chave derivada
     // também; SUPABASE_STORAGE_KEY fixa o nome e tem que ser igual ao
     // VITE_SUPABASE_STORAGE_KEY do web.
     final override = dotenv.env['SUPABASE_STORAGE_KEY']?.trim();

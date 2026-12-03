@@ -13,7 +13,7 @@ class AppLockService {
   AppLockService._();
 
   static const _prefKey = 'app_lock_enabled';
-  static const _screenChannel = EventChannel('me.fwahl.domus/screen');
+  static const _screenChannel = EventChannel('app.usedomus.domus/screen');
   static final _auth = LocalAuthentication();
 
   /// Estado atual do bloqueio, observável (o menu e o gate reagem a ele).

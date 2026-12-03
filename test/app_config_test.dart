@@ -9,13 +9,13 @@ void main() {
   });
 
   test('com o proxy a chave derivada mudaria (por isso o override existe)', () {
-    dotenv.loadFromString(envString: 'SUPABASE_URL=https://api-domus.fwahl.me');
-    expect(AppConfig.supabaseStorageKey, 'sb-api-domus-auth-token');
+    dotenv.loadFromString(envString: 'SUPABASE_URL=https://api.usedomus.app');
+    expect(AppConfig.supabaseStorageKey, 'sb-api-auth-token');
   });
 
   test('SUPABASE_STORAGE_KEY fixa o nome, independente do host', () {
     dotenv.loadFromString(
-      envString: 'SUPABASE_URL=https://api-domus.fwahl.me\n'
+      envString: 'SUPABASE_URL=https://api.usedomus.app\n'
           'SUPABASE_STORAGE_KEY=sb-fwztnnpytfenrhrgbhcl-auth-token',
     );
     expect(AppConfig.supabaseStorageKey, 'sb-fwztnnpytfenrhrgbhcl-auth-token');

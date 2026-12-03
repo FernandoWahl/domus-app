@@ -1,4 +1,4 @@
-package me.fwahl.domus
+package app.usedomus.domus
 
 import android.app.Notification
 import android.content.pm.PackageManager

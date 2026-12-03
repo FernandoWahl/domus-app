@@ -1,4 +1,4 @@
-Required Notice: Copyright (c) 2026 Fernando Wahl (https://fwahl.me)
+Required Notice: Copyright (c) 2026 Fernando Wahl (https://usedomus.app)
 
 # PolyForm Noncommercial License 1.0.0
 
