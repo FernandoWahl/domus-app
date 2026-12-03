@@ -71,3 +71,22 @@ jobs:
           name: domus-apk-${{ github.run_number }}
           path: build/app/outputs/flutter-apk/app-release.apk
           retention-days: 14
+
+      # Firebase App Distribution: cada push na main (ou disparo manual) vai para
+      # o grupo "testers". A conta de serviço só tem o papel App Distribution Admin.
+      - name: Enviar para o Firebase App Distribution
+        if: github.event_name != 'pull_request'
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
+            echo "Sem FIREBASE_SERVICE_ACCOUNT: distribuição pulada."; exit 0
+          fi
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          npx --yes firebase-tools@latest appdistribution:distribute \
+            build/app/outputs/flutter-apk/app-release.apk \
+            --app 1:442733230314:android:efa04d0637147a69723f93 \
+            --project domus-8527f \
+            --groups testers \
+            --release-notes "$(git log -1 --pretty='%h %s')"

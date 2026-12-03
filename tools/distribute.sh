@@ -2,10 +2,10 @@
 # Compila o APK de debug (arm64) e distribui pelo Firebase App Distribution.
 #
 # Uso (a partir de qualquer pasta):
-#   mobile/tools/distribute.sh ["notas da versão"]
+#   tools/distribute.sh ["notas da versão"]
 #
 # Sem notas, usa o assunto do último commit. A versão do app (versionName+code)
-# vem do `version:` do mobile/pubspec.yaml — suba antes de distribuir.
+# vem do `version:` do pubspec.yaml — suba antes de distribuir.
 # Pré-requisitos: `firebase login` feito e App Distribution ativo no projeto.
 # Variáveis opcionais: DISTRIBUTION_GROUP (padrão: testers).
 set -euo pipefail
@@ -13,7 +13,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 PROJECT="domus-8527f"
-APP_ID="1:442733230314:android:d6f0e1785ef9cd5f723f93"
+APP_ID="1:442733230314:android:efa04d0637147a69723f93"
 GROUP="${DISTRIBUTION_GROUP:-testers}"
 APK="build/app/outputs/flutter-apk/app-arm64-v8a-debug.apk"
 NOTES="${1:-$(git log -1 --pretty=%s)}"
